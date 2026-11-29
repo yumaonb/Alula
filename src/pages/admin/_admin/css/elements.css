@@ -120,6 +120,10 @@
 }
 
 /* 卡头右侧的计数 / 状态文字 */
+
+.card-head--end {
+  justify-content: flex-end;
+}
 .card-extra {
   font-size: 0.74rem;
   color: var(--ink-muted);
