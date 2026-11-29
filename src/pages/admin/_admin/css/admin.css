@@ -291,6 +291,7 @@
 .admin-nav {
   position: sticky;
   top: 0;
+  z-index: 140;
   display: flex;
   flex-direction: column;
   gap: 0;
@@ -1079,7 +1080,7 @@
   top: 74px;
   /* 右边距与右下角 dock 的 20px 同值 */
   right: 20px;
-  z-index: 200;
+  z-index: 120;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
