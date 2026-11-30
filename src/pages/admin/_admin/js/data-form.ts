@@ -181,9 +181,13 @@ function renderListOrRecord(
   path: Path,
   container: HTMLElement,
   host: RenderHost,
+  nested: boolean,
 ): void {
   const wrap = el('div', 'form-collection');
-  const head = el('div', 'form-collection-head card');
+  const head = el(
+    'div',
+    nested ? 'form-collection-head form-collection-head--embedded' : 'form-collection-head card',
+  );
   const copy = el('div', 'form-collection-copy');
   copy.appendChild(el('span', 'form-collection-title', field.label ?? field.title ?? field.key));
   if (field.hint) copy.appendChild(el('p', 'hint', field.hint));
@@ -232,7 +236,9 @@ function renderListOrRecord(
 
   if (items.length === 0) list.appendChild(el('p', 'empty', '还没有条目'));
   items.forEach((item, index) =>
-    list.appendChild(renderItem(file, field, item, [...path, field.key, item.id], index, host)),
+    list.appendChild(
+      renderItem(file, field, item, [...path, field.key, item.id], index, host, nested),
+    ),
   );
 
   wrap.appendChild(list);
@@ -265,6 +271,7 @@ function renderItem(
   path: Path,
   index: number,
   host: RenderHost,
+  nested: boolean,
 ): HTMLElement {
   const box = el('div', 'form-item card');
   const head = el('div', 'form-item-head');
@@ -291,7 +298,7 @@ function renderItem(
 
   const body = el('div', 'form-item-body');
   if (field.kind === 'record') {
-    const keyRow = el('div', 'form-row');
+    const keyRow = el('div', 'form-row form-row--wide');
     keyRow.appendChild(el('label', 'field-label', field.keyLabel ?? '键名'));
     const keyControl = el('div', 'form-row-control');
     const keyInput = document.createElement('input');
@@ -319,7 +326,7 @@ function renderItem(
     keyRow.appendChild(keyControl);
     body.appendChild(keyRow);
   }
-  renderFields(file, field.fields, item.data ?? {}, path, body, host);
+  renderFields(file, field.fields, item.data ?? {}, path, body, host, nested ? 2 : 1);
   box.appendChild(body);
   return box;
 }
@@ -329,9 +336,8 @@ function renderScalar(
   field: ScalarField,
   value: unknown,
   path: Path,
-  container: HTMLElement,
   host: RenderHost,
-): void {
+): HTMLElement {
   const valuePath = [...path, field.key];
   // value 已是 path 所在位置的对象；valuePath 只用于写回 file.working（根）
   const current = getByPath(value, [field.key]);
@@ -351,11 +357,10 @@ function renderScalar(
     });
     wrap.appendChild(text);
     wrap.appendChild(input);
-    container.appendChild(wrap);
-    return;
+    return wrap;
   }
 
-  const wrap = el('div', 'form-row');
+  const wrap = el('div', field.kind === 'textarea' ? 'form-row form-row--wide' : 'form-row');
   wrap.appendChild(el('label', 'field-label', field.label));
   const controlWrap = el('div', 'form-row-control');
 
@@ -424,7 +429,7 @@ function renderScalar(
   controlWrap.appendChild(control);
   if (field.hint) controlWrap.appendChild(el('p', 'hint', field.hint));
   wrap.appendChild(controlWrap);
-  container.appendChild(wrap);
+  return wrap;
 }
 
 function renderFields(
@@ -434,10 +439,15 @@ function renderFields(
   path: Path,
   container: HTMLElement,
   host: RenderHost,
+  depth = 0,
 ): void {
+  const renderAsToggleGrid = fields.length > 0 && fields.every((field) => field.kind === 'toggle');
+  let fieldGrid: HTMLElement | null = null;
+
   for (const field of fields) {
     if (field.kind === 'group' || (field.kind === 'object' && field.title)) {
-      const section = el('div', 'form-section card');
+      fieldGrid = null;
+      const section = el('div', 'form-section');
       if (field.title) section.appendChild(el('h3', 'form-section-title', field.title));
       const body = el('div', 'form-section-body');
       // 纯开关组用双列，避免页面被一长串单行开关拉成清单
@@ -448,21 +458,31 @@ function renderFields(
       // value 是 path 所在位置的对象，子对象只再降一层
       const sub = field.kind === 'object' ? getByPath(value, [field.key]) : value;
       const subPath = field.kind === 'object' ? [...path, field.key] : path;
-      renderFields(file, field.fields, sub ?? {}, subPath, body, host);
+      renderFields(file, field.fields, sub ?? {}, subPath, body, host, depth + 1);
       section.appendChild(body);
       container.appendChild(section);
       continue;
     }
     if (field.kind === 'object') {
+      fieldGrid = null;
       const sub = getByPath(value, [field.key]);
-      renderFields(file, field.fields, sub ?? {}, [...path, field.key], container, host);
+      renderFields(file, field.fields, sub ?? {}, [...path, field.key], container, host, depth + 1);
       continue;
     }
     if (field.kind === 'list' || field.kind === 'record') {
-      renderListOrRecord(file, field, value, path, container, host);
+      fieldGrid = null;
+      renderListOrRecord(file, field, value, path, container, host, depth > 0);
       continue;
     }
-    renderScalar(file, field, value, path, container, host);
+    if (renderAsToggleGrid) {
+      container.appendChild(renderScalar(file, field, value, path, host));
+      continue;
+    }
+    if (!fieldGrid) {
+      fieldGrid = el('div', 'form-field-grid');
+      container.appendChild(fieldGrid);
+    }
+    fieldGrid.appendChild(renderScalar(file, field, value, path, host));
   }
 }
 

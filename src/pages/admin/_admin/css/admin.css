@@ -1021,7 +1021,6 @@
   align-items: center;
   gap: 24px;
   padding: 14px 0;
-  border-bottom: 1px solid var(--border);
 }
 
 .admin-skeleton-field .admin-skeleton-line {
@@ -1060,54 +1059,79 @@
 
 .admin-data-card {
   width: 100%;
-  max-width: 940px;
 }
 
 .admin-data-fields {
+  display: flex;
   width: 100%;
+  flex-direction: column;
+  gap: 20px;
 }
 
 .form-section {
-  padding-top: 20px;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 10px;
 }
 
-.form-section.card {
-  margin-bottom: 12px;
-  padding: 16px;
+/* 没有页面主卡的设置页，顶层分组各自成卡；已有主卡时分组只留标题和间距。 */
+.admin-data-panel > .admin-data-fields > .form-section {
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
 }
 
-.form-section:not(.card):first-child {
-  padding-top: 0;
+.card .admin-data-panel > .admin-data-fields > .form-section {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .form-section-title {
-  margin-bottom: 4px;
-  font-size: 0.76rem;
+  margin: 0;
+  font-size: 0.82rem;
   font-weight: 600;
-  color: var(--ink-muted);
+  color: var(--ink);
 }
 
 .form-section-body {
+  display: flex;
   width: 100%;
+  flex-direction: column;
+  gap: 18px;
 }
 
 .form-section--toggles .form-toggle-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: 32px;
+  gap: 4px 32px;
+}
+
+.form-field-grid {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 24px;
 }
 
 .form-row {
-  display: grid;
-  grid-template-columns: minmax(130px, 180px) minmax(0, 1fr);
-  align-items: start;
-  gap: 8px 24px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--border);
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .form-row .field-label {
-  margin: 2px 0 0;
+  margin: 0;
+}
+
+.form-row--wide {
+  grid-column: 1 / -1;
 }
 
 .form-row-control {
@@ -1122,9 +1146,9 @@
 
 .form-collection {
   display: flex;
+  width: 100%;
   flex-direction: column;
-  gap: 12px;
-  margin-bottom: 12px;
+  gap: 10px;
 }
 
 .form-collection-head {
@@ -1134,13 +1158,22 @@
   gap: 18px;
 }
 
+.form-collection-head.card {
+  padding: 14px 16px;
+  box-shadow: none;
+}
+
+.form-collection-head--embedded {
+  margin-top: 4px;
+}
+
 .form-collection-copy {
   min-width: 0;
 }
 
 .form-collection-title {
   display: block;
-  font-size: 0.76rem;
+  font-size: 0.82rem;
   font-weight: 600;
   color: var(--ink);
 }
@@ -1152,7 +1185,7 @@
 .form-list {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
 .form-list .empty {
@@ -1162,6 +1195,22 @@
 
 .form-item {
   padding: 16px;
+}
+
+.form-item.card {
+  box-shadow: none;
+}
+
+.form-item .form-item {
+  padding: 14px;
+  background: var(--panel-bg);
+}
+
+.form-item-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 12px;
 }
 
 .form-item-head {
@@ -1186,8 +1235,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 11px 0;
-  border-bottom: 1px solid var(--border);
+  padding: 6px 0;
 }
 
 .form-toggle .field-label {
@@ -1203,33 +1251,6 @@
   justify-content: flex-end;
   gap: 8px;
   margin-top: 18px;
-}
-
-/* 页面或条目本身已经是卡片时，普通字段分组不再套第二层卡片。 */
-.admin-data-card .form-section.card,
-.form-item .form-section.card {
-  margin-bottom: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-/* 页面大卡里的分组仍用留白和细线区分，避免平铺成一整条长清单。 */
-.admin-data-card .form-section.card:not(:first-child) {
-  margin-top: 18px;
-  padding-top: 18px;
-  border-top: 1px solid var(--border);
-}
-
-.form-item-body > .form-collection {
-  margin-top: 14px;
-}
-
-.form-section-body > .form-row:last-child,
-.form-item .form-row:last-child {
-  border-bottom: 0;
 }
 
 /* 开关：胶囊形，选中变蓝；滑块位移时长与悬停时长同令牌 */
@@ -1565,14 +1586,21 @@
     padding: 18px 0 0;
   }
 
-  .form-row,
+  .form-field-grid,
   .admin-skeleton-field {
     grid-template-columns: 1fr;
+  }
+
+  .form-row {
     gap: 6px;
   }
 
-  .form-section--toggles .form-toggle-grid {
+  .form-toggle-grid {
     grid-template-columns: 1fr;
+  }
+
+  .admin-data-panel > .admin-data-fields > .form-section {
+    padding: 16px;
   }
 
   .form-collection-head {

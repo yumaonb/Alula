@@ -291,26 +291,32 @@ export const DATA_PAGE_SPECS: Record<string, DataPageSpec> = {
         title: '赞助信息',
         schema: [
           {
-            kind: 'object',
-            key: 'sponsorLink',
-            title: '主赞助入口',
+            kind: 'group',
+            title: '赞助入口',
             fields: [
-              { kind: 'text', key: 'name', label: '名称', placeholder: '爱发电' },
-              { kind: 'text', key: 'href', label: '链接' },
-              { kind: 'textarea', key: 'desc', label: '说明', rows: 2 },
-              { kind: 'text', key: 'icon', label: '图标', placeholder: 'la:heart' },
-            ],
-          },
-          {
-            kind: 'object',
-            key: 'sponsorList',
-            title: '赞助名单入口',
-            fields: [
-              { kind: 'text', key: 'icon', label: '图标', placeholder: 'la:users' },
-              { kind: 'text', key: 'title', label: '标题' },
-              { kind: 'textarea', key: 'desc', label: '说明', rows: 2 },
-              { kind: 'text', key: 'href', label: '链接' },
-              { kind: 'text', key: 'target', label: '打开方式', placeholder: '_blank' },
+              {
+                kind: 'object',
+                key: 'sponsorLink',
+                title: '主赞助入口',
+                fields: [
+                  { kind: 'text', key: 'name', label: '名称', placeholder: '爱发电' },
+                  { kind: 'text', key: 'href', label: '链接' },
+                  { kind: 'textarea', key: 'desc', label: '说明', rows: 2 },
+                  { kind: 'text', key: 'icon', label: '图标', placeholder: 'la:heart' },
+                ],
+              },
+              {
+                kind: 'object',
+                key: 'sponsorList',
+                title: '赞助名单入口',
+                fields: [
+                  { kind: 'text', key: 'icon', label: '图标', placeholder: 'la:users' },
+                  { kind: 'text', key: 'title', label: '标题' },
+                  { kind: 'textarea', key: 'desc', label: '说明', rows: 2 },
+                  { kind: 'text', key: 'href', label: '链接' },
+                  { kind: 'text', key: 'target', label: '打开方式', placeholder: '_blank' },
+                ],
+              },
             ],
           },
           {
