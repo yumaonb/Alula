@@ -666,6 +666,30 @@
 /* 卡片与卡头是公共元件 .card / .card-head（见同目录 elements.css），
  * 卡与卡之间的间距由 .admin-page 的 gap 承担。 */
 
+/* ---- 无卡片页面分区 ---- */
+
+.admin-section {
+  width: 100%;
+}
+
+.admin-section + .admin-section {
+  padding-top: 22px;
+  border-top: 1px solid var(--border);
+}
+
+.admin-section-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.admin-section-title {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
 /* ---- 统计格 ----
  * 格子底色比卡片浅一档，做出「卡里再垫一层面板」的效果。 */
 
@@ -857,32 +881,27 @@
 
 /* 文件列表 / 工具条 / 徽标是公共元件（.file-list / .toolbar / .badge 等，见 elements.css） */
 
-/* ---- 编辑器 ---- */
+/* ---- 无卡片编辑器 ----
+ * 两栏直接落在页面底色上，用一条分隔线表达结构，不再套一层白卡。 */
 
 .admin-editor {
   display: flex;
-  gap: 14px;
+  gap: 18px;
   align-items: stretch;
+  width: 100%;
 }
 
 .admin-editor-files {
   display: flex;
   flex-direction: column;
-  width: 250px;
+  width: 240px;
   flex-shrink: 0;
-}
-
-/* 左栏卡片撑满整列，文件列表跟着右侧编辑器一起长高 */
-.admin-editor-files .card {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
 }
 
 .admin-editor-files .file-list {
   flex: 1;
-  min-height: 120px;
-  max-height: none;
+  min-height: 180px;
+  max-height: calc(100vh - 190px);
 }
 
 .admin-editor-main {
@@ -891,38 +910,32 @@
   min-width: 0;
 }
 
-.admin-editor-main > .card {
+.admin-editor--plain {
+  gap: 0;
+}
+
+.admin-editor--plain .admin-editor-files {
+  padding-right: 18px;
+  border-right: 1px solid var(--border);
+}
+
+.admin-editor--plain .admin-editor-main {
+  padding-left: 20px;
+}
+
+.admin-editor-stage {
+  position: relative;
   display: flex;
+  flex: 1;
+  min-width: 0;
   flex-direction: column;
-  flex: 1;
-}
-
-.admin-editor-bar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 10px;
-  flex-wrap: wrap;
-}
-
-.admin-editor-path {
-  flex: 1;
-  min-width: 120px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.76rem;
-  color: var(--ink-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  direction: rtl;
-  text-align: left;
 }
 
 /* 正文域：底取数据格同款的面板灰，与输入框同一套聚焦语言 */
 .admin-editor-text {
   width: 100%;
   flex: 1;
-  min-height: 52vh;
+  min-height: 56vh;
   padding: 14px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -945,50 +958,210 @@
   box-shadow: 0 0 0 3px var(--focus-halo);
 }
 
-.admin-editor-actions {
+.admin-editor-skeleton {
+  position: absolute;
+  inset: 1px 1px auto;
+  display: none;
+  min-height: 56vh;
+  padding: 24px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel-bg);
+}
+
+.admin-editor-stage.is-loading .admin-editor-skeleton {
   display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 12px;
+}
+
+/* ---- 加载骨架 ----
+ * 只在已连接、请求还没回来的时候出现；用细线条表达版式，不铺一整块灰卡。 */
+
+.admin-skeleton {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.admin-skeleton-line {
+  height: 11px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    var(--skeleton) 20%,
+    var(--skeleton-shine) 42%,
+    var(--skeleton) 64%
+  );
+  background-size: 220% 100%;
+  animation: admin-skeleton-shimmer 1.5s ease-in-out infinite;
+}
+
+.admin-skeleton-line--medium {
+  width: 64%;
+}
+
+.admin-skeleton-line--short {
+  width: 38%;
+}
+
+.admin-skeleton-row {
+  display: flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 8px 10px;
+}
+
+.admin-skeleton-row .admin-skeleton-line {
+  width: min(78%, 520px);
+}
+
+.admin-skeleton-field {
+  display: grid;
+  grid-template-columns: minmax(120px, 180px) minmax(0, 1fr);
+  align-items: center;
+  gap: 24px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.admin-skeleton-field .admin-skeleton-line {
+  width: 58%;
+}
+
+.admin-skeleton-field .admin-skeleton-line + .admin-skeleton-line {
+  width: 100%;
+  height: 34px;
+  border-radius: var(--radius-sm);
+}
+
+@keyframes admin-skeleton-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+
+  to {
+    background-position: -100% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-skeleton-line {
+    animation: none;
+  }
 }
 
 /* ---- 数据页表单 ----
  * 数据页不是代码文本框，而是按字段声明渲染出来的表单：
  * 容器是 #admin-data-form，下面这些类都由 data-form.ts 动态挂进去。 */
 
-.form-group {
-  margin-top: 16px;
+.admin-data-panel {
+  width: 100%;
 }
 
-.form-group:first-child {
-  margin-top: 0;
+.admin-data-card {
+  width: 100%;
+  max-width: 940px;
 }
 
-.form-group-title {
+.admin-data-fields {
+  width: 100%;
+}
+
+.form-section {
+  padding-top: 20px;
+}
+
+.form-section.card {
+  margin-bottom: 12px;
+  padding: 16px;
+}
+
+.form-section:not(.card):first-child {
+  padding-top: 0;
+}
+
+.form-section-title {
   margin-bottom: 4px;
-  padding-left: 8px;
-  border-left: 3px solid var(--blue);
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.form-section-body {
+  width: 100%;
+}
+
+.form-section--toggles .form-toggle-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 32px;
+}
+
+.form-row {
+  display: grid;
+  grid-template-columns: minmax(130px, 180px) minmax(0, 1fr);
+  align-items: start;
+  gap: 8px 24px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.form-row .field-label {
+  margin: 2px 0 0;
+}
+
+.form-row-control {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.form-row-control .hint {
+  margin-top: 5px;
+}
+
+.form-collection {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.form-collection-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.form-collection-copy {
+  min-width: 0;
+}
+
+.form-collection-title {
+  display: block;
   font-size: 0.76rem;
   font-weight: 600;
   color: var(--ink);
 }
 
+.form-collection .hint {
+  margin-top: 2px;
+}
+
 .form-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  margin-top: 10px;
+  gap: 12px;
 }
 
 .form-list .empty {
-  padding: 8px;
+  padding: 10px 0;
+  text-align: left;
 }
 
 .form-item {
-  padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--panel-bg);
+  padding: 16px;
 }
 
 .form-item-head {
@@ -996,32 +1169,67 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin-bottom: 6px;
+  margin-bottom: 4px;
 }
 
 .form-item-title {
-  font-size: 0.74rem;
+  font-size: 0.8rem;
   font-weight: 600;
-  color: var(--ink-muted);
+  color: var(--ink);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.field-toggle {
+.form-toggle {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-top: 12px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--border);
 }
 
-.field-toggle .field-label {
+.form-toggle .field-label {
   margin-bottom: 0;
 }
 
-.field-toggle .hint {
+.form-toggle .hint {
   margin-top: 2px;
+}
+
+.admin-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+/* 页面或条目本身已经是卡片时，普通字段分组不再套第二层卡片。 */
+.admin-data-card .form-section.card,
+.form-item .form-section.card {
+  margin-bottom: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* 页面大卡里的分组仍用留白和细线区分，避免平铺成一整条长清单。 */
+.admin-data-card .form-section.card:not(:first-child) {
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+
+.form-item-body > .form-collection {
+  margin-top: 14px;
+}
+
+.form-section-body > .form-row:last-child,
+.form-item .form-row:last-child {
+  border-bottom: 0;
 }
 
 /* 开关：胶囊形，选中变蓝；滑块位移时长与悬停时长同令牌 */
@@ -1345,6 +1553,32 @@
 
   .admin-editor-files {
     width: 100%;
+  }
+
+  .admin-editor--plain .admin-editor-files {
+    padding: 0 0 16px;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .admin-editor--plain .admin-editor-main {
+    padding: 18px 0 0;
+  }
+
+  .form-row,
+  .admin-skeleton-field {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+
+  .form-section--toggles .form-toggle-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .form-collection-head {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 10px;
   }
 
   /* 列表元件在后台窄屏收紧高度（元件自身的移动端规则见同目录 elements.css） */

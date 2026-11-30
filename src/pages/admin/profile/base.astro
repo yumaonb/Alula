@@ -20,30 +20,36 @@ import AdminLayout from '../_admin/AdminLayout.astro';
       </button>
     </div>
 
-    <div class="admin-editor admin-needs-conn">
+    <section class="card admin-data-card admin-editor admin-editor--plain admin-needs-conn">
       <div class="admin-editor-files">
-        <section class="card">
-          <div class="card-head">
-            <h2 class="card-title">文件</h2>
-          </div>
-          <ul class="file-list" id="admin-data-files">
-            <li class="empty">连接后显示文件列表</li>
-          </ul>
-        </section>
+        <ul class="file-list" id="admin-data-files">
+          <li class="admin-skeleton-row">
+            <span class="admin-skeleton-line"></span>
+          </li>
+          <li class="admin-skeleton-row">
+            <span class="admin-skeleton-line"></span>
+          </li>
+        </ul>
       </div>
 
       <div class="admin-editor-main">
-        <section class="card">
-          <div class="card-head card-head--end">
-            <span class="badge" id="admin-data-state">
-              未暂存
-            </span>
+        <div class="admin-data-panel" id="admin-data-form">
+          <div class="admin-skeleton" aria-hidden="true">
+            <div class="admin-skeleton-field">
+              <span class="admin-skeleton-line admin-skeleton-line--medium"></span>
+              <span class="admin-skeleton-line"></span>
+            </div>
+            <div class="admin-skeleton-field">
+              <span class="admin-skeleton-line admin-skeleton-line--medium"></span>
+              <span class="admin-skeleton-line"></span>
+            </div>
+            <div class="admin-skeleton-field">
+              <span class="admin-skeleton-line admin-skeleton-line--medium"></span>
+              <span class="admin-skeleton-line"></span>
+            </div>
           </div>
-          <div id="admin-data-form">
-            <p class="empty">连接 GitHub 后自动加载</p>
-          </div>
-        </section>
+        </div>
       </div>
-    </div>
+    </section>
   </div>
 </AdminLayout>

@@ -23,25 +23,26 @@ import AdminLayout from './_admin/AdminLayout.astro';
       </button>
     </div>
 
-    <section class="card admin-needs-conn">
-      <div class="card-head card-head--end">
-        <span class="card-extra" id="admin-cats-status">
-          未连接
-        </span>
-      </div>
-      <div class="toolbar">
-        <input
-          class="input"
-          id="admin-cats-filter"
-          type="search"
-          placeholder="按路径筛选…"
-          autocomplete="off"
-          data-no-dirty
-        />
-      </div>
-      <ul class="file-list" id="admin-cats-list">
-        <li class="empty">连接后显示分类列表</li>
-      </ul>
-    </section>
+    <div class="toolbar admin-needs-conn">
+      <input
+        class="input"
+        id="admin-cats-filter"
+        type="search"
+        placeholder="按路径筛选…"
+        autocomplete="off"
+        data-no-dirty
+      />
+    </div>
+    <ul class="file-list admin-needs-conn" id="admin-cats-list">
+      <li class="admin-skeleton-row">
+        <span class="admin-skeleton-line"></span>
+      </li>
+      <li class="admin-skeleton-row">
+        <span class="admin-skeleton-line"></span>
+      </li>
+      <li class="admin-skeleton-row">
+        <span class="admin-skeleton-line"></span>
+      </li>
+    </ul>
   </div>
 </AdminLayout>

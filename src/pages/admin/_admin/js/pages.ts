@@ -24,6 +24,18 @@ function byId<T extends HTMLElement>(id: string): T | null {
   return document.getElementById(id) as T | null;
 }
 
+function renderListSkeleton(list: HTMLUListElement, rows = 4): void {
+  list.textContent = '';
+  for (let index = 0; index < rows; index++) {
+    const row = document.createElement('li');
+    row.className = 'admin-skeleton-row';
+    const line = document.createElement('span');
+    line.className = 'admin-skeleton-line';
+    row.appendChild(line);
+    list.appendChild(row);
+  }
+}
+
 function pageName(): string {
   return document.querySelector('[data-admin-page]')?.getAttribute('data-admin-page') ?? '';
 }
@@ -81,9 +93,12 @@ function initPostsList(): Cleanup {
   const newPath = byId<HTMLInputElement>('admin-new-path');
   const newOpen = byId<HTMLAnchorElement>('admin-new-open');
   let files: TreeEntry[] = [];
+  let isLoading = false;
+  let loadFailed = false;
 
   function render(): void {
     if (!list) return;
+    if (isLoading) return;
     const query = filter?.value.trim().toLowerCase() ?? '';
     const shown = query ? files.filter((f) => f.path.toLowerCase().includes(query)) : files;
 
@@ -91,7 +106,11 @@ function initPostsList(): Cleanup {
     if (shown.length === 0) {
       const li = document.createElement('li');
       li.className = 'empty';
-      li.textContent = files.length === 0 ? '仓库里还没有文章' : '没有匹配的文件';
+      li.textContent = loadFailed
+        ? '文章列表加载失败'
+        : files.length === 0
+          ? '仓库里还没有文章'
+          : '没有匹配的文件';
       list.appendChild(li);
       return;
     }
@@ -125,15 +144,22 @@ function initPostsList(): Cleanup {
   cleanups.push(() => newPath?.removeEventListener('input', syncNewLink));
   syncNewLink();
 
-  cleanups.push(adminStore.subscribe(() => render()));
-
   cleanups.push(
     whenConnected(async () => {
-      setText('admin-posts-status', '读取中…');
-      files = await listPostFiles(adminStore.state.config.branch);
-      files.sort((a, b) => a.path.localeCompare(b.path));
-      setText('admin-posts-status', `共 ${files.length} 个 Markdown 文件`);
-      render();
+      isLoading = true;
+      loadFailed = false;
+      if (list) renderListSkeleton(list);
+      try {
+        files = await listPostFiles(adminStore.state.config.branch);
+        files.sort((a, b) => a.path.localeCompare(b.path));
+      } catch (err) {
+        files = [];
+        loadFailed = true;
+        throw err;
+      } finally {
+        isLoading = false;
+        render();
+      }
     }),
   );
 
@@ -151,9 +177,12 @@ function initCategories(): Cleanup {
   const filter = byId<HTMLInputElement>('admin-cats-filter');
   let dirs: string[] = [];
   let withMeta = new Set<string>();
+  let isLoading = false;
+  let loadFailed = false;
 
   function render(): void {
     if (!list) return;
+    if (isLoading) return;
     const query = filter?.value.trim().toLowerCase() ?? '';
     const shown = query ? dirs.filter((d) => d.toLowerCase().includes(query)) : dirs;
 
@@ -161,7 +190,11 @@ function initCategories(): Cleanup {
     if (shown.length === 0) {
       const li = document.createElement('li');
       li.className = 'empty';
-      li.textContent = dirs.length === 0 ? '还没有任何分类' : '没有匹配的分类';
+      li.textContent = loadFailed
+        ? '分类列表加载失败'
+        : dirs.length === 0
+          ? '还没有任何分类'
+          : '没有匹配的分类';
       list.appendChild(li);
       return;
     }
@@ -193,28 +226,37 @@ function initCategories(): Cleanup {
 
   cleanups.push(
     whenConnected(async () => {
-      setText('admin-cats-status', '读取中…');
-      const branch = adminStore.state.config.branch;
-      const [files, meta] = await Promise.all([listPostFiles(branch), listCategoryMeta(branch)]);
+      isLoading = true;
+      loadFailed = false;
+      if (list) renderListSkeleton(list);
+      try {
+        const branch = adminStore.state.config.branch;
+        const [files, meta] = await Promise.all([listPostFiles(branch), listCategoryMeta(branch)]);
 
-      const set = new Set<string>();
-      for (const file of files) {
-        const rel = file.path.slice(POSTS_PREFIX.length);
-        const parts = rel.split('/');
-        // 末段是文件名，往上每一层目录都是一个分类
-        for (let i = 1; i < parts.length; i++) set.add(parts.slice(0, i).join('/'));
+        const set = new Set<string>();
+        for (const file of files) {
+          const rel = file.path.slice(POSTS_PREFIX.length);
+          const parts = rel.split('/');
+          // 末段是文件名，往上每一层目录都是一个分类
+          for (let i = 1; i < parts.length; i++) set.add(parts.slice(0, i).join('/'));
+        }
+        // 只有 index.json、目录下暂时没文章的，也算一个分类
+        for (const path of meta.keys())
+          set.add(path.slice(POSTS_PREFIX.length, -'/index.json'.length));
+
+        dirs = [...set].sort((a, b) => a.localeCompare(b));
+        withMeta = new Set(
+          [...meta.keys()].map((p) => p.slice(POSTS_PREFIX.length, -'/index.json'.length)),
+        );
+      } catch (err) {
+        dirs = [];
+        withMeta = new Set();
+        loadFailed = true;
+        throw err;
+      } finally {
+        isLoading = false;
+        render();
       }
-      // 只有 index.json、目录下暂时没文章的，也算一个分类
-      for (const path of meta.keys())
-        set.add(path.slice(POSTS_PREFIX.length, -'/index.json'.length));
-
-      dirs = [...set].sort((a, b) => a.localeCompare(b));
-      withMeta = new Set(
-        [...meta.keys()].map((p) => p.slice(POSTS_PREFIX.length, -'/index.json'.length)),
-      );
-
-      setText('admin-cats-status', `共 ${dirs.length} 个分类`);
-      render();
     }),
   );
 
@@ -229,25 +271,17 @@ function initEditor(): Cleanup {
   const deleteBtn = byId<HTMLButtonElement>('admin-editor-delete');
   const fileList = byId<HTMLUListElement>('admin-file-list');
   const fileFilter = byId<HTMLInputElement>('admin-file-filter');
+  const editorStage = byId<HTMLElement>('admin-editor-stage');
 
   const requested = new URLSearchParams(window.location.search).get('path') ?? '';
   let currentPath = requested;
   let original: string | null = null;
   let files: TreeEntry[] = [];
-
-  function refreshChip(): void {
-    const chip = byId('admin-editor-state');
-    if (!chip) return;
-    const staged = adminStore.changeOf(currentPath);
-    if (staged) {
-      chip.textContent = staged.content === null ? '待删除' : '已暂存';
-      chip.className = 'badge is-staged';
-      return;
-    }
-    const dirty = isCurrentDirty();
-    chip.textContent = dirty ? '有未暂存修改' : '未暂存';
-    chip.className = dirty ? 'badge is-dirty' : 'badge';
-  }
+  let isLoadingFiles = false;
+  let loadFailed = false;
+  let isEditorLoading = false;
+  let isFileReady = false;
+  let loadRequestId = 0;
 
   // 未暂存修改 = 该路径没有暂存且文本框内容不等于基线
   function isCurrentDirty(): boolean {
@@ -256,13 +290,22 @@ function initEditor(): Cleanup {
     return !staged && textarea.value !== (original ?? '');
   }
 
-  function refreshLines(): void {
-    if (!textarea) return;
-    setText('admin-editor-lines', `${textarea.value.split('\n').length} 行`);
+  function setEditorLoading(loading: boolean): void {
+    isEditorLoading = loading;
+    editorStage?.classList.toggle('is-loading', loading);
+    editorStage?.setAttribute('aria-busy', String(loading));
+    if (saveBtn) saveBtn.disabled = loading || !isFileReady;
+    if (deleteBtn) deleteBtn.disabled = loading || !isFileReady;
+  }
+
+  function renderFileSkeleton(): void {
+    if (!fileList) return;
+    renderListSkeleton(fileList, 5);
   }
 
   function renderFiles(): void {
     if (!fileList) return;
+    if (isLoadingFiles) return;
     const query = fileFilter?.value.trim().toLowerCase() ?? '';
     const shown = query ? files.filter((f) => f.path.toLowerCase().includes(query)) : files;
 
@@ -270,7 +313,11 @@ function initEditor(): Cleanup {
     if (shown.length === 0) {
       const li = document.createElement('li');
       li.className = 'empty';
-      li.textContent = files.length === 0 ? '仓库里还没有文章' : '没有匹配的文件';
+      li.textContent = loadFailed
+        ? '文章列表加载失败'
+        : files.length === 0
+          ? '仓库里还没有文章'
+          : '没有匹配的文件';
       fileList.appendChild(li);
       return;
     }
@@ -299,29 +346,44 @@ function initEditor(): Cleanup {
       }
       toast('已丢弃未暂存的修改');
     }
-    currentPath = path;
+    const requestId = ++loadRequestId;
+    setEditorLoading(true);
+    isFileReady = false;
+    try {
+      const staged = adminStore.changeOf(path);
+      if (staged) {
+        original = staged.original;
+        textarea.value = staged.content ?? '';
+      } else {
+        const remote = await getFileTextOrNull(path, adminStore.state.config.branch);
+        original = remote?.text ?? null;
+        textarea.value = remote?.text ?? '';
+      }
+      if (requestId !== loadRequestId) return;
 
-    const staged = adminStore.changeOf(path);
-    if (staged) {
-      original = staged.original;
-      textarea.value = staged.content ?? '';
-    } else {
-      const remote = await getFileTextOrNull(path, adminStore.state.config.branch);
-      if (currentPath !== path) return;
-      original = remote?.text ?? null;
-      textarea.value = remote?.text ?? '';
+      currentPath = path;
+      // 程序化装文不算用户修改：基线跟着推进，没动笔时离开不拦
+      retakeBaseline();
+      isFileReady = true;
+      renderFiles();
+    } catch (err) {
+      if (requestId !== loadRequestId) return;
+      toast(formatError(err), 'error');
+    } finally {
+      if (requestId === loadRequestId) setEditorLoading(false);
     }
-
-    // 程序化装文不算用户修改：基线跟着推进，没动笔时离开不拦
-    retakeBaseline();
-    setText('admin-editor-path', path);
-    refreshChip();
-    refreshLines();
-    renderFiles();
   }
 
   function save(): void {
     if (!textarea) return;
+    if (isEditorLoading) {
+      toast('文件还没加载完，稍等', 'error');
+      return;
+    }
+    if (!isFileReady) {
+      toast('先在左侧选一个文件', 'error');
+      return;
+    }
     if (!currentPath) {
       toast('先在左侧选一个文件', 'error');
       return;
@@ -337,19 +399,25 @@ function initEditor(): Cleanup {
       adminStore.stage(currentPath, textarea.value, original);
       toast('内容已改回原文，暂存已取消');
       retakeBaseline();
-      refreshChip();
       renderFiles();
       return;
     }
     adminStore.stage(currentPath, textarea.value, original);
     toast('已暂存，记得在右下角一次性提交');
     retakeBaseline();
-    refreshChip();
     renderFiles();
   }
 
   function removeFile(): void {
     if (!currentPath) return;
+    if (isEditorLoading) {
+      toast('文件还没加载完，稍等', 'error');
+      return;
+    }
+    if (!isFileReady) {
+      toast('先在左侧选一个文件', 'error');
+      return;
+    }
     if (original === null && !adminStore.changeOf(currentPath)) {
       toast('这个文件还没暂存过，没什么可删', 'error');
       return;
@@ -357,7 +425,6 @@ function initEditor(): Cleanup {
     adminStore.stage(currentPath, null, original);
     toast('已暂存删除');
     retakeBaseline();
-    refreshChip();
     renderFiles();
   }
 
@@ -370,10 +437,6 @@ function initEditor(): Cleanup {
 
   saveBtn?.addEventListener('click', save);
   deleteBtn?.addEventListener('click', removeFile);
-  textarea?.addEventListener('input', () => {
-    refreshChip();
-    refreshLines();
-  });
   fileFilter?.addEventListener('input', renderFiles);
   document.addEventListener('keydown', onKeydown);
 
@@ -384,13 +447,27 @@ function initEditor(): Cleanup {
     document.removeEventListener('keydown', onKeydown);
   });
 
-  cleanups.push(adminStore.subscribe(() => refreshChip()));
   cleanups.push(
     whenConnected(async () => {
-      files = await listPostFiles(adminStore.state.config.branch);
-      files.sort((a, b) => a.path.localeCompare(b.path));
-      renderFiles();
+      isLoadingFiles = true;
+      loadFailed = false;
+      renderFileSkeleton();
+      setEditorLoading(true);
+      isFileReady = false;
+      try {
+        files = await listPostFiles(adminStore.state.config.branch);
+        files.sort((a, b) => a.path.localeCompare(b.path));
+      } catch (err) {
+        files = [];
+        loadFailed = true;
+        setEditorLoading(false);
+        throw err;
+      } finally {
+        isLoadingFiles = false;
+        renderFiles();
+      }
       if (currentPath) await openFile(currentPath);
+      else setEditorLoading(false);
     }),
   );
 

@@ -19,6 +19,9 @@ export type DataField =
       /** 嵌套在条目内时显示的字段名（默认取 title） */
       label?: string;
       addLabel?: string;
+      /** 记录键的显示名与说明；不写时沿用通用「键名」 */
+      keyLabel?: string;
+      keyHint?: string;
       fields: DataField[];
     })
   | (DataFieldBase & {
@@ -80,7 +83,7 @@ export const DATA_PAGE_SPECS: Record<string, DataPageSpec> = {
     files: [
       {
         path: 'src/data/config.ts',
-        title: 'config.ts',
+        title: '功能配置',
         schema: [
           {
             kind: 'object',
@@ -119,14 +122,16 @@ export const DATA_PAGE_SPECS: Record<string, DataPageSpec> = {
     files: [
       {
         path: 'src/data/nav.ts',
-        title: 'nav.ts',
+        title: '导航项',
         schema: [
           {
             kind: 'record',
             key: 'navConfig',
             title: '导航条目',
             addLabel: '添加导航项',
-            hint: '顺序即显示顺序。键名必须与功能开关一致（home / about / projects / posts / tools / friends / sponsor），地址由路由声明派生，改这里只管名称与图标。',
+            hint: '顺序决定展示顺序，名称与图标可以随时调整。',
+            keyLabel: '功能标识',
+            keyHint: '用于关联功能开关与前台路由，不是跳转地址；通常不需要修改。',
             fields: [
               { kind: 'text', key: 'label', label: '名称' },
               { kind: 'text', key: 'icon', label: '图标', placeholder: 'la:home' },
@@ -141,7 +146,7 @@ export const DATA_PAGE_SPECS: Record<string, DataPageSpec> = {
     files: [
       {
         path: 'src/data/background.ts',
-        title: 'background.ts',
+        title: '背景设置',
         schema: [
           {
             kind: 'object',
@@ -152,8 +157,8 @@ export const DATA_PAGE_SPECS: Record<string, DataPageSpec> = {
                 key: 'type',
                 label: '背景类型',
                 options: [
-                  { value: 'css', label: 'CSS 预设（assets/backgrounds/css/）' },
-                  { value: 'image', label: '图片（assets/backgrounds/images/）' },
+                  { value: 'css', label: 'CSS 预设' },
+                  { value: 'image', label: '图片背景' },
                 ],
               },
               {
@@ -161,7 +166,7 @@ export const DATA_PAGE_SPECS: Record<string, DataPageSpec> = {
                 key: 'path',
                 label: '文件名',
                 placeholder: 'wave-dots.css / bj.jpg',
-                hint: '只填文件名（不含目录），type 决定去哪个文件夹找；写错会在构建期直接报错。',
+                hint: '只填文件名，扩展名需要保留。',
               },
               {
                 kind: 'number',
@@ -170,7 +175,7 @@ export const DATA_PAGE_SPECS: Record<string, DataPageSpec> = {
                 min: 0,
                 max: 1,
                 step: 0.05,
-                hint: '0 为不压暗；图片偏亮、玻璃卡片上的文字对比度不够时调大。',
+                hint: '0 为不压暗；图片偏亮时适当调高。',
               },
             ],
           },
@@ -183,7 +188,7 @@ export const DATA_PAGE_SPECS: Record<string, DataPageSpec> = {
     files: [
       {
         path: 'src/data/github.ts',
-        title: 'github.ts',
+        title: '第三方服务',
         schema: [
           {
             kind: 'group',
@@ -194,7 +199,7 @@ export const DATA_PAGE_SPECS: Record<string, DataPageSpec> = {
                 key: 'giscusRepo',
                 label: '数据仓库',
                 placeholder: 'owner/repo',
-                hint: '换仓库要连下面两个 id 一起换，id 属于仓库，不能单独沿用。',
+                hint: '更换数据仓库时，两个 id 需要一起重配。',
               },
               { kind: 'text', key: 'giscusRepoId', label: '仓库 id', placeholder: 'R_kg…' },
               { kind: 'text', key: 'giscusCategoryId', label: '讨论区 id', placeholder: 'DIC_…' },
@@ -209,7 +214,7 @@ export const DATA_PAGE_SPECS: Record<string, DataPageSpec> = {
                 kind: 'text',
                 key: 'projectOwner',
                 label: '仓库账号',
-                hint: '项目列表与项目数量都取这个账号的仓库。',
+                hint: '项目列表与数量都取自这个账号。',
               },
             ],
           },
@@ -221,7 +226,7 @@ export const DATA_PAGE_SPECS: Record<string, DataPageSpec> = {
                 kind: 'text',
                 key: 'adminRepo',
                 label: '默认连接的仓库',
-                hint: '绑定令牌后可在后台改连别的仓库。',
+                hint: '连接令牌后也可以临时改连其他仓库。',
               },
             ],
           },
@@ -236,32 +241,30 @@ export const DATA_PAGE_SPECS: Record<string, DataPageSpec> = {
     files: [
       {
         path: 'src/data/site.ts',
-        title: 'site.ts',
+        title: '站点信息',
         schema: [
           {
             kind: 'object',
             key: 'site',
             fields: [
               { kind: 'text', key: 'name', label: '站点名称' },
-              { kind: 'text', key: 'domain', label: '域名', hint: '不含协议。' },
+              { kind: 'text', key: 'domain', label: '域名', placeholder: 'example.com' },
               {
                 kind: 'text',
                 key: 'url',
                 label: '站点绝对地址',
-                hint: '含协议；分享卡、RSS、评论区等需要绝对 URL 的地方统一用它。',
+                placeholder: 'https://example.com',
               },
               { kind: 'textarea', key: 'description', label: '站点描述', rows: 2 },
               {
                 kind: 'text',
                 key: 'footerCopyright',
                 label: '页脚版权',
-                hint: 'RSS 的版权也用它，两边必须同一句。',
               },
               {
                 kind: 'object',
                 key: 'contentLicense',
                 title: '内容许可',
-                hint: '文章页「许可协议」与页脚都指向它。',
                 fields: [
                   { kind: 'text', key: 'name', label: '许可名称', placeholder: 'CC BY-NC-SA 4.0' },
                   { kind: 'text', key: 'url', label: '许可全文链接' },
@@ -272,7 +275,6 @@ export const DATA_PAGE_SPECS: Record<string, DataPageSpec> = {
                 key: 'footerNote',
                 label: '页脚说明',
                 rows: 2,
-                hint: '支持 HTML。',
               },
               { kind: 'text', key: 'lang', label: '语言', placeholder: 'zh-CN' },
             ],
@@ -286,7 +288,7 @@ export const DATA_PAGE_SPECS: Record<string, DataPageSpec> = {
     files: [
       {
         path: 'src/data/sponsor.ts',
-        title: 'sponsor.ts',
+        title: '赞助信息',
         schema: [
           {
             kind: 'object',
@@ -339,7 +341,7 @@ export const DATA_PAGE_SPECS: Record<string, DataPageSpec> = {
     files: [
       {
         path: 'src/data/quotes.ts',
-        title: 'quotes.ts',
+        title: '随机一言',
         schema: [
           {
             kind: 'list',
@@ -364,7 +366,7 @@ export const DATA_PAGE_SPECS: Record<string, DataPageSpec> = {
     files: [
       {
         path: 'src/data/profile.ts',
-        title: 'profile.ts',
+        title: '个人资料',
         schema: [
           { kind: 'text', key: 'nickname', label: '昵称' },
           { kind: 'text', key: 'motto', label: '座右铭' },
@@ -379,7 +381,7 @@ export const DATA_PAGE_SPECS: Record<string, DataPageSpec> = {
       },
       {
         path: 'src/data/dayscounter.ts',
-        title: 'dayscounter.ts',
+        title: '计日设置',
         schema: [
           {
             kind: 'object',
@@ -398,14 +400,14 @@ export const DATA_PAGE_SPECS: Record<string, DataPageSpec> = {
     files: [
       {
         path: 'src/data/social-links.ts',
-        title: 'social-links.ts',
+        title: '社交链接',
         schema: [
           {
             kind: 'list',
             key: 'socialLinks',
             title: '联系方式',
             addLabel: '添加联系方式',
-            hint: '顺序即显示顺序。RSS 由文章与订阅开关自动控制，不用手动添加。',
+            hint: '顺序决定展示顺序，RSS 会自动追加。',
             fields: [
               { kind: 'text', key: 'icon', label: '图标', placeholder: 'simple-icons:github' },
               { kind: 'text', key: 'label', label: '名称' },
@@ -421,14 +423,14 @@ export const DATA_PAGE_SPECS: Record<string, DataPageSpec> = {
     files: [
       {
         path: 'src/data/timeline.ts',
-        title: 'timeline.ts',
+        title: '时间线',
         schema: [
           {
             kind: 'list',
             key: 'timeline',
             title: '历程条目',
             addLabel: '添加条目',
-            hint: '条目顺序随意，站点按日期升序展示。',
+            hint: '展示时按日期自动排序。',
             fields: [
               { kind: 'date', key: 'date', label: '日期' },
               { kind: 'text', key: 'title', label: '标题' },
@@ -444,7 +446,7 @@ export const DATA_PAGE_SPECS: Record<string, DataPageSpec> = {
     files: [
       {
         path: 'src/data/techstack.ts',
-        title: 'techstack.ts',
+        title: '技术栈',
         schema: [
           {
             kind: 'list',
@@ -473,7 +475,7 @@ export const DATA_PAGE_SPECS: Record<string, DataPageSpec> = {
     files: [
       {
         path: 'src/data/friends.ts',
-        title: 'friends.ts',
+        title: '友情链接',
         schema: [
           {
             kind: 'list',
@@ -497,7 +499,7 @@ export const DATA_PAGE_SPECS: Record<string, DataPageSpec> = {
     files: [
       {
         path: 'src/data/tools.ts',
-        title: 'tools.ts',
+        title: '工具分类',
         schema: [
           {
             kind: 'list',

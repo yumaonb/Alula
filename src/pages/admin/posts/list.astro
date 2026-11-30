@@ -20,9 +20,9 @@ import AdminLayout from '../_admin/AdminLayout.astro';
       </button>
     </div>
 
-    <section class="card admin-needs-conn">
-      <div class="card-head">
-        <h2 class="card-title">新建文章</h2>
+    <section class="admin-section admin-needs-conn">
+      <div class="admin-section-head">
+        <h2 class="admin-section-title">新建文章</h2>
       </div>
       <div class="toolbar">
         <input
@@ -39,12 +39,9 @@ import AdminLayout from '../_admin/AdminLayout.astro';
       </div>
     </section>
 
-    <section class="card admin-needs-conn">
-      <div class="card-head">
-        <h2 class="card-title">全部文章</h2>
-        <span class="card-extra" id="admin-posts-status">
-          未连接
-        </span>
+    <section class="admin-section admin-needs-conn">
+      <div class="admin-section-head">
+        <h2 class="admin-section-title">全部文章</h2>
       </div>
       <div class="toolbar">
         <input
@@ -57,7 +54,15 @@ import AdminLayout from '../_admin/AdminLayout.astro';
         />
       </div>
       <ul class="file-list" id="admin-posts-list">
-        <li class="empty">连接后显示文件列表</li>
+        <li class="admin-skeleton-row">
+          <span class="admin-skeleton-line"></span>
+        </li>
+        <li class="admin-skeleton-row">
+          <span class="admin-skeleton-line"></span>
+        </li>
+        <li class="admin-skeleton-row">
+          <span class="admin-skeleton-line"></span>
+        </li>
       </ul>
     </section>
   </div>

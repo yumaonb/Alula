@@ -20,38 +20,31 @@ import AdminLayout from '../_admin/AdminLayout.astro';
       </button>
     </div>
 
-    <div class="admin-editor admin-needs-conn">
+    <div class="admin-editor admin-editor--plain admin-needs-conn">
       <div class="admin-editor-files">
-        <section class="card">
-          <div class="card-head">
-            <h2 class="card-title">文件</h2>
-          </div>
-          <input
-            class="input"
-            id="admin-file-filter"
-            type="search"
-            placeholder="筛选路径…"
-            autocomplete="off"
-            data-no-dirty
-          />
-          <ul class="file-list" id="admin-file-list">
-            <li class="empty">连接后显示文件列表</li>
-          </ul>
-        </section>
+        <input
+          class="input"
+          id="admin-file-filter"
+          type="search"
+          placeholder="筛选路径…"
+          autocomplete="off"
+          data-no-dirty
+        />
+        <ul class="file-list" id="admin-file-list">
+          <li class="admin-skeleton-row">
+            <span class="admin-skeleton-line"></span>
+          </li>
+          <li class="admin-skeleton-row">
+            <span class="admin-skeleton-line"></span>
+          </li>
+          <li class="admin-skeleton-row">
+            <span class="admin-skeleton-line"></span>
+          </li>
+        </ul>
       </div>
 
       <div class="admin-editor-main">
-        <section class="card">
-          <div class="admin-editor-bar">
-            <span class="admin-editor-path" id="admin-editor-path">
-              未选择文件
-            </span>
-            <span class="badge" id="admin-editor-state">
-              未暂存
-            </span>
-            <span class="status" id="admin-editor-lines"></span>
-          </div>
-
+        <div class="admin-editor-stage is-loading" id="admin-editor-stage" aria-busy="true">
           <textarea
             class="admin-editor-text"
             id="admin-editor-text"
@@ -59,17 +52,28 @@ import AdminLayout from '../_admin/AdminLayout.astro';
             placeholder="从左侧选一个文件，或回到文章管理新建一个路径"
           ></textarea>
 
-          <div class="admin-editor-actions">
-            <button class="btn" id="admin-editor-delete">
+          <div class="admin-editor-skeleton" aria-hidden="true">
+            <div class="admin-skeleton">
+              <span class="admin-skeleton-line admin-skeleton-line--medium"></span>
+              <span class="admin-skeleton-line"></span>
+              <span class="admin-skeleton-line"></span>
+              <span class="admin-skeleton-line admin-skeleton-line--short"></span>
+              <span class="admin-skeleton-line"></span>
+              <span class="admin-skeleton-line admin-skeleton-line--medium"></span>
+            </div>
+          </div>
+
+          <div class="admin-form-actions">
+            <button class="btn" id="admin-editor-delete" disabled>
               <Icon is:inline name="mdi:delete-outline" class="btn-icon" />
               暂存删除
             </button>
-            <button class="btn btn--primary" id="admin-editor-save">
+            <button class="btn btn--primary" id="admin-editor-save" disabled>
               <Icon is:inline name="mdi:content-save-outline" class="btn-icon" />
               暂存改动
             </button>
           </div>
-        </section>
+        </div>
       </div>
     </div>
   </div>

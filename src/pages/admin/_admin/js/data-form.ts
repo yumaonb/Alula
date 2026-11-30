@@ -182,9 +182,37 @@ function renderListOrRecord(
   container: HTMLElement,
   host: RenderHost,
 ): void {
-  const wrap = el('div', 'field');
-  wrap.appendChild(el('label', 'field-label', field.label ?? field.title ?? field.key));
-  if (field.hint) wrap.appendChild(el('p', 'hint', field.hint));
+  const wrap = el('div', 'form-collection');
+  const head = el('div', 'form-collection-head card');
+  const copy = el('div', 'form-collection-copy');
+  copy.appendChild(el('span', 'form-collection-title', field.label ?? field.title ?? field.key));
+  if (field.hint) copy.appendChild(el('p', 'hint', field.hint));
+  head.appendChild(copy);
+
+  const add = el('button', 'btn btn--sm', field.addLabel ?? '添加条目');
+  add.type = 'button';
+  add.addEventListener('click', () => {
+    if (field.kind === 'list') {
+      const arr = getByPath(file.working, [...path, field.key]);
+      const listArr = Array.isArray(arr) ? arr : [];
+      listArr.push({});
+      setByPath(file.working, [...path, field.key], listArr);
+    } else {
+      const obj = getByPath(file.working, [...path, field.key]);
+      const record =
+        obj !== null && typeof obj === 'object' ? (obj as Record<string, unknown>) : {};
+      if (Object.hasOwn(record, '')) {
+        toast('还有一条新条目没填键名，先填上或直接删掉它', 'error');
+        return;
+      }
+      record[''] = {};
+      setByPath(file.working, [...path, field.key], record);
+    }
+    host.render();
+  });
+  head.appendChild(add);
+  wrap.appendChild(head);
+
   const list = el('div', 'form-list');
 
   // value 是 path 所在位置的对象，字段值只再降一层
@@ -207,34 +235,16 @@ function renderListOrRecord(
     list.appendChild(renderItem(file, field, item, [...path, field.key, item.id], index, host)),
   );
 
-  const add = el('button', 'btn btn--dashed btn--block', field.addLabel ?? '添加条目');
-  add.type = 'button';
-  add.addEventListener('click', () => {
-    if (field.kind === 'list') {
-      const arr = getByPath(file.working, [...path, field.key]);
-      const listArr = Array.isArray(arr) ? arr : [];
-      listArr.push({});
-      setByPath(file.working, [...path, field.key], listArr);
-    } else {
-      const obj = getByPath(file.working, [...path, field.key]);
-      const record =
-        obj !== null && typeof obj === 'object' ? (obj as Record<string, unknown>) : {};
-      if (Object.hasOwn(record, '')) {
-        toast('还有一条新条目没填键名，先填上或直接删掉它', 'error');
-        return;
-      }
-      record[''] = {};
-      setByPath(file.working, [...path, field.key], record);
-    }
-    host.render();
-  });
-
   wrap.appendChild(list);
-  wrap.appendChild(add);
   container.appendChild(wrap);
 }
 
-function itemTitle(fields: DataField[], item: unknown, index: number): string {
+function itemTitle(
+  fields: DataField[],
+  item: unknown,
+  index: number,
+  fallback = `第 ${index + 1} 条`,
+): string {
   if (item !== null && typeof item === 'object') {
     for (const f of fields) {
       if (f.kind === 'text' || f.kind === 'textarea') {
@@ -245,7 +255,7 @@ function itemTitle(fields: DataField[], item: unknown, index: number): string {
       }
     }
   }
-  return `第 ${index + 1} 条`;
+  return fallback;
 }
 
 function renderItem(
@@ -256,19 +266,13 @@ function renderItem(
   index: number,
   host: RenderHost,
 ): HTMLElement {
-  const box = el('div', 'form-item');
+  const box = el('div', 'form-item card');
   const head = el('div', 'form-item-head');
-  head.appendChild(
-    el(
-      'span',
-      'form-item-title',
-      field.kind === 'record' && item.id === ''
-        ? '新条目（请填键名）'
-        : String(item.id) !== ''
-          ? String(item.id)
-          : itemTitle(field.fields, item.data, index),
-    ),
-  );
+  const title =
+    field.kind === 'record' && item.id === ''
+      ? itemTitle(field.fields, item.data, index, '新条目')
+      : itemTitle(field.fields, item.data, index);
+  head.appendChild(el('span', 'form-item-title', title));
   const remove = el('button', 'btn btn--ghost btn--sm', '删除');
   remove.type = 'button';
   remove.addEventListener('click', () => {
@@ -287,8 +291,9 @@ function renderItem(
 
   const body = el('div', 'form-item-body');
   if (field.kind === 'record') {
-    const keyField = el('div', 'field');
-    keyField.appendChild(el('label', 'field-label', '键名'));
+    const keyRow = el('div', 'form-row');
+    keyRow.appendChild(el('label', 'field-label', field.keyLabel ?? '键名'));
+    const keyControl = el('div', 'form-row-control');
     const keyInput = document.createElement('input');
     keyInput.className = 'input';
     keyInput.value = String(item.id);
@@ -309,8 +314,10 @@ function renderItem(
     keyInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') commitKey();
     });
-    keyField.appendChild(keyInput);
-    body.appendChild(keyField);
+    keyControl.appendChild(keyInput);
+    if (field.keyHint) keyControl.appendChild(el('p', 'hint', field.keyHint));
+    keyRow.appendChild(keyControl);
+    body.appendChild(keyRow);
   }
   renderFields(file, field.fields, item.data ?? {}, path, body, host);
   box.appendChild(body);
@@ -330,7 +337,7 @@ function renderScalar(
   const current = getByPath(value, [field.key]);
 
   if (field.kind === 'toggle') {
-    const wrap = el('div', 'field-toggle');
+    const wrap = el('div', 'form-toggle');
     const text = el('div', 'field-toggle-text');
     text.appendChild(el('span', 'field-label', field.label));
     if (field.hint) text.appendChild(el('p', 'hint', field.hint));
@@ -348,8 +355,9 @@ function renderScalar(
     return;
   }
 
-  const wrap = el('div', 'field');
+  const wrap = el('div', 'form-row');
   wrap.appendChild(el('label', 'field-label', field.label));
+  const controlWrap = el('div', 'form-row-control');
 
   const onInput = (input: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement) => {
     setByPath(file.working, valuePath, convertValue(field, input));
@@ -413,8 +421,9 @@ function renderScalar(
     }
   }
 
-  wrap.appendChild(control);
-  if (field.hint) wrap.appendChild(el('p', 'hint', field.hint));
+  controlWrap.appendChild(control);
+  if (field.hint) controlWrap.appendChild(el('p', 'hint', field.hint));
+  wrap.appendChild(controlWrap);
   container.appendChild(wrap);
 }
 
@@ -427,14 +436,26 @@ function renderFields(
   host: RenderHost,
 ): void {
   for (const field of fields) {
-    if (field.kind === 'group' || field.kind === 'object') {
-      const box = el('div', 'form-group');
-      if (field.title) box.appendChild(el('h4', 'form-group-title', field.title));
+    if (field.kind === 'group' || (field.kind === 'object' && field.title)) {
+      const section = el('div', 'form-section card');
+      if (field.title) section.appendChild(el('h3', 'form-section-title', field.title));
+      const body = el('div', 'form-section-body');
+      // 纯开关组用双列，避免页面被一长串单行开关拉成清单
+      if (field.fields.length > 0 && field.fields.every((subfield) => subfield.kind === 'toggle')) {
+        section.classList.add('form-section--toggles');
+        body.classList.add('form-toggle-grid');
+      }
       // value 是 path 所在位置的对象，子对象只再降一层
       const sub = field.kind === 'object' ? getByPath(value, [field.key]) : value;
       const subPath = field.kind === 'object' ? [...path, field.key] : path;
-      renderFields(file, field.fields, sub ?? {}, subPath, box, host);
-      container.appendChild(box);
+      renderFields(file, field.fields, sub ?? {}, subPath, body, host);
+      section.appendChild(body);
+      container.appendChild(section);
+      continue;
+    }
+    if (field.kind === 'object') {
+      const sub = getByPath(value, [field.key]);
+      renderFields(file, field.fields, sub ?? {}, [...path, field.key], container, host);
       continue;
     }
     if (field.kind === 'list' || field.kind === 'record') {
@@ -458,6 +479,43 @@ export function initDataForm(whenConnected: WhenConnected): () => void {
 
   let files: FileRuntime[] = [];
   let current = 0;
+
+  function renderFileSkeleton(): void {
+    if (!fileList) return;
+    fileList.textContent = '';
+    for (let index = 0; index < 3; index++) {
+      const row = el('li', 'admin-skeleton-row');
+      row.appendChild(el('span', 'admin-skeleton-line'));
+      fileList.appendChild(row);
+    }
+  }
+
+  function renderFormSkeleton(): void {
+    if (!formEl) return;
+    formEl.setAttribute('aria-busy', 'true');
+    formEl.textContent = '';
+    const skeleton = el('div', 'admin-skeleton');
+    for (let index = 0; index < 5; index++) {
+      const row = el('div', 'admin-skeleton-field');
+      row.appendChild(el('span', 'admin-skeleton-line admin-skeleton-line--medium'));
+      row.appendChild(el('span', 'admin-skeleton-line'));
+      skeleton.appendChild(row);
+    }
+    formEl.appendChild(skeleton);
+    renderFileSkeleton();
+  }
+
+  function renderLoadError(message: string): void {
+    if (!formEl) return;
+    formEl.removeAttribute('aria-busy');
+    formEl.textContent = '';
+    formEl.appendChild(el('div', 'form-error', message));
+    if (fileList) {
+      fileList.textContent = '';
+      fileList.appendChild(el('li', 'empty', '文件列表加载失败'));
+    }
+  }
+
   const host: RenderHost = {
     render,
     markDirty: refreshStateUi,
@@ -473,25 +531,25 @@ export function initDataForm(whenConnected: WhenConnected): () => void {
   }
 
   function refreshStateUi(): void {
-    const f = files[current];
-    if (!f) return;
-    const chip = byId('admin-data-state');
-    if (chip) {
-      const staged = adminStore.changeOf(f.spec.path);
-      chip.textContent = staged ? '已暂存' : isFileDirty(f) ? '有未暂存修改' : '未暂存';
-      chip.className = staged ? 'badge is-staged' : isFileDirty(f) ? 'badge is-dirty' : 'badge';
-    }
     for (const row of fileList?.querySelectorAll<HTMLLIElement>('.file-row') ?? []) {
       const path = row.dataset.filePath ?? '';
-      const rowBadge = row.querySelector<HTMLElement>('.badge');
-      if (!rowBadge) continue;
       const staged = adminStore.changeOf(path);
-      rowBadge.textContent = staged ? '已暂存' : isFileDirtyByPath(path) ? '未暂存修改' : '未暂存';
-      rowBadge.className = staged
-        ? 'badge is-staged'
-        : isFileDirtyByPath(path)
-          ? 'badge is-dirty'
-          : 'badge';
+      const dirty = !staged && isFileDirtyByPath(path);
+      let badge = row.querySelector<HTMLElement>('.badge');
+      if (!staged && !dirty) {
+        badge?.remove();
+        continue;
+      }
+      if (!badge) {
+        badge = el('span', 'badge');
+        row.appendChild(badge);
+      }
+      badge.textContent = staged ? (staged.content === null ? '待删除' : '待提交') : '未暂存';
+      badge.className = staged
+        ? staged.content === null
+          ? 'badge is-delete'
+          : 'badge is-staged'
+        : 'badge is-dirty';
     }
   }
 
@@ -504,7 +562,7 @@ export function initDataForm(whenConnected: WhenConnected): () => void {
       if (index === current) li.classList.add('is-active');
       const button = document.createElement('button');
       button.type = 'button';
-      button.className = 'file-link';
+      button.className = 'file-link file-link--label';
       button.textContent = f.spec.title;
       button.addEventListener('click', () => {
         if (index !== current && isFileDirty(files[current])) {
@@ -517,13 +575,14 @@ export function initDataForm(whenConnected: WhenConnected): () => void {
         render();
       });
       li.appendChild(button);
-      li.appendChild(el('span', 'badge', '未暂存'));
       fileList.appendChild(li);
     });
+    refreshStateUi();
   }
 
   function render(): void {
     if (!formEl) return;
+    formEl.removeAttribute('aria-busy');
     formEl.textContent = '';
     const f = files[current];
     if (!f) return;
@@ -533,22 +592,14 @@ export function initDataForm(whenConnected: WhenConnected): () => void {
       box.textContent = `${f.error}。可以稍后重试；如果文件被手动改过，需要先让文件恢复成表单认识的结构。`;
       formEl.appendChild(box);
       renderFileList();
-      refreshStateUi();
       return;
     }
-
-    const bar = el('div', 'admin-editor-bar');
-    bar.appendChild(el('span', 'admin-editor-path', f.spec.path));
-    const status = el('span', 'status', '已加载');
-    status.id = 'admin-data-status';
-    bar.appendChild(status);
-    formEl.appendChild(bar);
 
     const fieldsEl = el('div', 'admin-data-fields');
     renderFields(f, f.spec.schema, f.working, [], fieldsEl, host);
     formEl.appendChild(fieldsEl);
 
-    const actions = el('div', 'admin-editor-actions');
+    const actions = el('div', 'admin-form-actions');
     const save = el('button', 'btn btn--primary', '暂存改动');
     save.type = 'button';
     save.id = 'admin-data-save';
@@ -557,7 +608,6 @@ export function initDataForm(whenConnected: WhenConnected): () => void {
     formEl.appendChild(actions);
 
     renderFileList();
-    refreshStateUi();
   }
 
   async function loadFile(spec: DataFileSpec): Promise<FileRuntime> {
@@ -570,7 +620,7 @@ export function initDataForm(whenConnected: WhenConnected): () => void {
       source = remote?.text ?? null;
     }
     if (source === null) {
-      return { spec, source: '', original: {}, working: {}, error: `${spec.path} 不存在` };
+      return { spec, source: '', original: {}, working: {}, error: `${spec.title} 不存在` };
     }
     const original: Record<string, unknown> = {};
     const working: Record<string, unknown> = {};
@@ -582,7 +632,7 @@ export function initDataForm(whenConnected: WhenConnected): () => void {
           source,
           original,
           working,
-          error: `读不到 ${spec.path} 里的「${name}」`,
+          error: `读不到 ${spec.title} 里的「${name}」`,
         };
       }
       original[name] = ex.value;
@@ -629,7 +679,7 @@ export function initDataForm(whenConnected: WhenConnected): () => void {
     f.original = structuredClone(f.working);
     toast('已暂存，记得在右下角一次性提交');
     render();
-    // 暂存成功后重拍基线，表单立刻回到「未暂存」
+    // 暂存成功后重拍基线，避免保存过的内容继续被判成未暂存
     retakeBaseline();
   }
 
@@ -645,9 +695,16 @@ export function initDataForm(whenConnected: WhenConnected): () => void {
   cleanups.push(adminStore.subscribe(refreshStateUi));
   cleanups.push(
     whenConnected(async () => {
-      files = await Promise.all(page.files.map(loadFile));
-      current = 0;
-      render();
+      renderFormSkeleton();
+      try {
+        files = await Promise.all(page.files.map(loadFile));
+        current = 0;
+        render();
+      } catch (err) {
+        files = [];
+        renderLoadError(`加载失败：${errorMessage(err)}`);
+        throw err;
+      }
     }),
   );
 

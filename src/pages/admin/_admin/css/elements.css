@@ -82,15 +82,6 @@
   font-size: 0.76rem;
 }
 
-.btn--block {
-  width: 100%;
-}
-
-/* 虚线变体：数据页表单的「添加条目」入口 */
-.btn--dashed {
-  border-style: dashed;
-}
-
 /* ---- 卡片 ----
  * 白底 + 细描边 + 轻投影是基础态，卡片不透明、不叠磨砂。 */
 
@@ -119,11 +110,6 @@
   color: var(--ink);
 }
 
-/* 卡头右侧的计数 / 状态文字 */
-
-.card-head--end {
-  justify-content: flex-end;
-}
 .card-extra {
   font-size: 0.74rem;
   color: var(--ink-muted);
@@ -178,7 +164,7 @@
   box-shadow: 0 0 0 3px var(--focus-halo);
 }
 
-/* 卡片里的补充说明：比 .status 更轻，用于解释字段含义 */
+/* 卡片里的补充说明：比正文更轻，用于解释字段含义 */
 .hint {
   margin-top: 10px;
   font-size: 0.74rem;
@@ -205,13 +191,6 @@
 .toolbar + .file-list,
 .input + .file-list {
   margin-top: 10px;
-}
-
-/* 列表旁的小字计数（条数、行数），等宽数字避免跳动 */
-.status {
-  font-size: 0.74rem;
-  color: var(--ink-muted);
-  font-variant-numeric: tabular-nums;
 }
 
 .file-list {
@@ -251,6 +230,12 @@
   transition:
     background var(--t-hover),
     color var(--t-hover);
+}
+
+/* 设置项名称用正文族：这类条目表达的是名称，不是需要逐字对齐的路径 */
+.file-link--label {
+  font-family: inherit;
+  font-size: 0.8rem;
 }
 
 .file-row:hover .file-link {
