@@ -6,14 +6,15 @@
 
 ## CSS 文件结构
 
-| 文件                         | 职责                                                                                                                                                           |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `variables.css`              | CSS 变量定义（**只放全站都在用的**；后台专属令牌在 `src/pages/admin/_admin/css/variables.css`）                                                                |
-| `global.css`                 | 重置 + 页面基础结构（含全站背景容器 `.bg`），引入 `variables` / `utilities`                                                                                    |
-| `backgrounds/`               | 全站背景方案预设（`css/` 纯 CSS 绘制、`images/` 图片），由 `src/data/background.ts` 选择，见下文                                                               |
-| `utilities.css`              | 可复用的**元件级**类（玻璃拟态、悬停、页面标题等）；页面内容排版（描述/座右铭）不在这，写各页或页面组共享文件；页面结构（`.page`/`.page-main`）在 `global.css` |
-| `src/assets/css/shared/`     | 共享骨架屏、通用图片降级，以及文章和关于页共用的 `markdown.css`；高亮令牌由 Markdown 样式引入 `variables.css`                                                  |
-| `src/features/posts/styles/` | 文章常驻行与转场 `shell.css`、元件 `elements.css`、列表 `posts-listing.css`、灯箱、抽屉、图片降级及专属令牌                                                    |
+| 文件                          | 职责                                                                                                                                                           |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `variables.css`               | CSS 变量定义（**只放全站都在用的**；后台专属令牌在 `src/pages/admin/_admin/css/variables.css`）                                                                |
+| `global.css`                  | 重置 + 页面基础结构（含全站背景容器 `.bg`），引入 `variables` / `utilities`                                                                                    |
+| `backgrounds/`                | 全站背景方案预设（`css/` 纯 CSS 绘制、`images/` 图片），由 `src/data/background.ts` 选择，见下文                                                               |
+| `utilities.css`               | 可复用的**元件级**类（玻璃拟态、悬停、页面标题等）；页面内容排版（描述/座右铭）不在这，写各页或页面组共享文件；页面结构（`.page`/`.page-main`）在 `global.css` |
+| `src/assets/css/shared/`      | 共享骨架屏、通用图片降级，以及文章和关于页共用的 `markdown.css`；高亮令牌由 Markdown 样式引入 `variables.css`                                                  |
+| `src/features/posts/styles/`  | 文章常驻行与转场 `shell.css`、元件 `elements.css`、列表 `posts-listing.css`、灯箱、抽屉、图片降级及专属令牌                                                    |
+| `src/pages/admin/_admin/css/` | 后台自包含样式：外壳基础 / 元件 / 布局 / 令牌，以及分类管理、文章列表与文章发布页直接引入的 `content-admin.css`                                                |
 
 > 公共基础和元件样式位于 `src/assets/css/`，跨功能的组件样式位于 `src/assets/css/shared/`；文章专属样式位于 `src/features/posts/styles/`，后台样式自包含于 `src/pages/admin/_admin/css/`。目录归属约束见 `AGENTS.md` 第 5、14 节。
 
@@ -76,7 +77,7 @@
 | `--astro-code-token-string`                                            | `#9ecbff`                          | 字符串                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `--astro-code-token-string-expression`                                 | `#85e89d`                          | 字符串里的表达式：HTML 标签名、CSS 选择器片段                                                                                                                                                                                                                                                                                                                                                                   |
 
-新增**全站**变量写在 `variables.css` 的 `:root` 里；后台另有一整套独立令牌（蓝白商业风：底色 / 主色蓝 / 文字 / 描边 / 遮罩 / 投影 / 圆角 / 动效 / 侧栏 `--nav-*`），全部定义在 `src/pages/admin/_admin/css/variables.css`，与前台零共用零拷贝，只随后台外壳加载。
+新增**全站**变量写在 `variables.css` 的 `:root` 里；后台另有一整套独立令牌（蓝白商业风：底色 / 主色蓝 / 文字 / 描边 / 遮罩 / 投影 / 圆角 / 动效 / 侧栏 `--nav-*`），全部定义在 `src/pages/admin/_admin/css/variables.css`，与前台零共用零拷贝，随后台外壳加载。
 
 文章区局部变量（`--posts-side-w` / `--posts-side-gap` / `--posts-offset-gap` / `--posts-side-offset`）定义在 `src/features/posts/styles/shell.css` 的 `.page-main` 上（只有文章区行读它们），不进 `variables.css`，作用见下方「全局宽度规则」。
 
@@ -311,7 +312,7 @@ export const background = {
 - **图片占位与失败降级**（`shared/image-fallback.css`）：降级逻辑在 `src/assets/js/ui/image-fallback.ts`——封面类（详情页封面 / 列表卡片封面）失败时把 `<img>` 从 DOM 摘掉、露出容器自带的占位图标与底色；其余图片失败时替换为图标占位块。本地图与外链图都适用。
 - **Markdown 正文**（`shared/markdown.css`）：排版留在本文件（标题、列表、代码块、表格、脚注），组件不需要额外处理；引用块左侧竖条用 `::before` 伪元素画并带圆角（`border-left` 是直角，与圆角并排会在角落露出缺口），表格用 `border-collapse: separate` + `border-spacing: 0` 才兑现得了 `border-radius`。**代码高亮色板在 `src/assets/css/shared/variables.css`**：`astro.config.ts` 的 `markdown.shikiConfig` 用 Shiki 的 `css-variables` 主题，Shiki 不写死 hex、只输出 `var(--astro-code-*)` 引用，色值全部由 `--astro-code-*` 令牌定义（见「令牌」表），改配色只改 `src/assets/css/shared/variables.css`，不动构建配置；变量名是 Shiki 固定的一套，换主题配置时这些名字要跟着核对。
 - **页面标题**：项目 / 友链 / 赞助 / 文章列表共用的入口标题（左图标 + 文字，字号 / 颜色全站一份，改一处全站生效，文字阴影走 `--shadow`）；文章区页头标题同时挂 `.posts-title`（36px 左缘条，见「文章区几何」），手机端标题居左、上下间距 16px 与标准页统一。
-- **后台**（`src/pages/admin/_admin/css/`）：`base.css`（重置 + 文字链接 + swup 进度条 + 切页等待占位动画 + 滚动条拖拽态，经 `@import` 引 `variables.css`）+ `variables.css`（后台全部令牌，蓝白商业风独立一套：底色 / 表面 / 主色蓝 / 文字 / 描边 / 遮罩 / 投影 / 圆角 / 动效 / 侧栏 `--nav-*`，与前台零共用零拷贝）+ `admin.css`（布局）+ `elements.css`（元件）。整个目录**只由 `AdminLayout` 引入**，后台始终保留，依赖边界见 `docs/reference/FEATURES.md`；不 import 前台任何 `src/assets/css/`，也没有磨砂与背景容器（页面底色是平铺的 `--page-bg`，白底 + 细边框 + 轻投影，无 `backdrop-filter`，悬停 / 聚焦效果在 `_admin/css/` 里自写）。前台与后台需要同一元件时，把规则拷进各自目录，不跨目录 import。
+- **后台**（`src/pages/admin/_admin/css/`）：`base.css`（重置 + 文字链接 + swup 进度条 + 切页等待占位动画 + 滚动条拖拽态，经 `@import` 引 `variables.css`）+ `variables.css`（后台全部令牌，蓝白商业风独立一套：底色 / 表面 / 主色蓝 / 文字 / 描边 / 遮罩 / 投影 / 圆角 / 动效 / 侧栏 `--nav-*`，与前台零共用零拷贝）+ `admin.css`（布局）+ `elements.css`（元件），由 `AdminLayout` 引入；`content-admin.css` 只组合分类管理、文章列表与文章发布页的专用面板、列表、表单与编辑器预览标签页，由这三个页面直接引入。后台始终保留，依赖边界见 `docs/reference/FEATURES.md`；不 import 前台任何 `src/assets/css/`，也没有磨砂与背景容器（页面底色是平铺的 `--page-bg`，白底 + 细边框 + 轻投影，无 `backdrop-filter`，悬停 / 聚焦效果在 `_admin/css/` 里自写）。前台与后台需要同一元件时，把规则拷进各自目录，不跨目录 import。
 
 ---
 

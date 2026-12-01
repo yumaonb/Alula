@@ -76,7 +76,8 @@ BlogData { meta, posts, allPosts, chronological, entries, categoryTree, tags, al
 | 不存在的路径（404）                                      | `pages/404.astro`（自定义 404 页，noindex；`/admin/` 下的路径整页转发到 `/admin/404/`）                           |
 | `/admin/`                                                | `src/pages/admin/index.astro`（后台仪表盘）                                                                       |
 | `/admin/posts/list/`                                     | `src/pages/admin/posts/list.astro`（文章列表）                                                                    |
-| `/admin/posts/edit/?path=...`                            | `src/pages/admin/posts/edit.astro`（编辑器）                                                                      |
+| `/admin/posts/edit/`                                     | `src/pages/admin/posts/edit.astro`（文章发布页，默认新建文章）                                                    |
+| `/admin/posts/edit/?path=...`                            | `src/pages/admin/posts/edit.astro`（文章编辑器，按路径编辑已有文章）                                              |
 | `/admin/categories/`                                     | `src/pages/admin/categories.astro`（分类管理）                                                                    |
 | `/admin/settings/features/`                              | `src/pages/admin/settings/features.astro`（系统设置 · 功能开关，结构化表单编辑 src/data/config.ts）               |
 | `/admin/settings/nav/`                                   | `src/pages/admin/settings/nav.astro`（系统设置 · 导航设置，结构化表单编辑 src/data/nav.ts）                       |
@@ -118,7 +119,7 @@ BlogData { meta, posts, allPosts, chronological, entries, categoryTree, tags, al
 
 > 搜索索引只含文章页：构建时 `astro.config.ts` 的 `pagefindArticles()` 只把未隐藏文章的产物喂给 Pagefind，命中内容再由 `data-pagefind-body` 限定在**文章正文**；分类 / 列表 / 标签页不进索引，隐藏文章在构建期就不进索引。
 
-**`AdminLayout.astro`** —— 后台独立外壳，**不继承 `BaseLayout`**（后台不要全站导航与页脚），自己输出整份 `<html>`/`<head>`/`<body>`，只引入 `src/pages/admin/_admin/css/` 下三个文件：`base.css`（重置 / 文字链接 / swup 进度条 / 滚动条拖拽态，经 `@import` 引 `variables.css`）、`elements.css` 元件、`admin.css` 布局；令牌全在 `_admin/css/variables.css`（蓝白商业风独立一套，与前台零共用零拷贝），不 import 前台任何 `src/assets/css/`，也没有磨砂与背景容器（页面底色是平铺的 `--page-bg`）；后台始终保留，依赖边界见 `docs/reference/FEATURES.md`。
+**`AdminLayout.astro`** —— 后台独立外壳，**不继承 `BaseLayout`**（后台不要全站导航与页脚），自己输出整份 `<html>`/`<head>`/`<body>`，引入 `src/pages/admin/_admin/css/` 下的外壳样式：`base.css`（重置 / 文字链接 / swup 进度条 / 滚动条拖拽态，经 `@import` 引 `variables.css`）、`elements.css` 元件、`admin.css` 布局；分类管理、文章列表与文章发布页再分别直接引入 `content-admin.css`，只组合这三个页面的面板、列表、表单与编辑器预览。令牌全在 `_admin/css/variables.css`（蓝白商业风独立一套，与前台零共用零拷贝），不 import 前台任何 `src/assets/css/`，也没有磨砂与背景容器（页面底色是平铺的 `--page-bg`）；后台始终保留，依赖边界见 `docs/reference/FEATURES.md`。
 
 - 结构是「顶栏 + 侧栏 + `main#swup`」，其中 `AdminToken`（连接面板）与 `AdminNav`（侧栏）放在 `main#swup` **之外**，`AdminChanges` 也挂在容器外：swup 只替换 `#swup` 里的内容，所以切页时连接状态、填到一半的密钥与待提交队列都不会消失。
 - 切页有整块 CSS 转场（`#swup` 的 `.transition-page`，见 `global.css`「切页转场」；后台自身无动画，`_admin/css/base.css` 用 0.01s 占位动画满足 swup 的等待目标），加载反馈是顶部细进度条（`progress` 插件）。顶栏在 `main#swup` 之外、切页不动；行级侧栏与搜索框虽在 `#swup` 外，由文章外壳脚本设置静止标记并参与同一组转场动画（见 `src/features/posts/styles/shell.css`「切页转场」）。动切页路径前先读 `docs/reference/TROUBLESHOOTING.md` 第 20 条的两个长期约束（backdrop root / animationSelector）。
@@ -203,7 +204,12 @@ motion 用法守两条约定：
 | `src/pages/admin/_admin/js/shell.ts` | `AdminLayout` | 后台外壳运行时：连接表单校验与提交、侧栏二级菜单展开/收起（经自己的拷贝 `src/pages/admin/_admin/js/expand-collapse.ts` 编排，首帧后空闲预取 motion） |
 | `src/pages/admin/_admin/js/dirty-guard.ts` | `AdminLayout`（副作用引入）· `pages.ts` · `data-form.ts` | 后台「未暂存修改」的离开拦截：swup 站内跳转不触发浏览器卸载，在捕获阶段拦后台内链接点击（取消时 `preventDefault` + `stopPropagation`，swup 的点击委托不检查 `defaultPrevented`）；刷新 / 关页 / 跳出后台（整页加载）走 `beforeunload`，含已暂存未提交的改动。「未暂存」判定只有通用基线一个来源：对 `#swup` 内的 `input` / `textarea` / `select` 自动拍快照、偏离即脏，新页面免登记默认就有离开提示；新增控件由 MutationObserver 在入 DOM 瞬间拍基线（JS 晚渲染与动态生成的控件不漏拍）；表单控制器在暂存成功后调 `retakeBaseline()` 推进基线（暂存不改控件值）；值变化不属于业务数据的控件（筛选框、路径输入等）挂 `data-no-dirty` 排除 |
 | `src/pages/admin/_admin/js/toast.ts` | `shell.ts` · `pages.ts` · `data-form.ts` · `AdminChanges` | 后台顶部提示队列：右上角堆叠（新提示排下边、最旧最先消失）、右侧滑入滑出、底部进度条倒计时、悬停 / 聚焦暂停、最多同屏 5 条；挂在 `#admin-toast-stack`（`#swup` 之外，切页不丢） |
-| `src/pages/admin/_admin/js/pages.ts` | `AdminLayout` | 后台页面控制器：按 `data-admin-page` 分发各页（仪表盘 / 列表 / 编辑器 / 数据页），`astro:after-swap` 后重绑 |
+| `src/pages/admin/_admin/js/pages.ts` | `AdminLayout` | 后台页面控制器：按 `data-admin-page` 分发各页（仪表盘 / 文章管理 / 分类管理 / 文章发布与编辑 / 数据页），`astro:after-swap` 后重绑 |
+| `src/pages/admin/_admin/js/content-admin.ts` | `src/pages/admin/_admin/js/pages.ts` | 分类管理与文章管理共用：frontmatter / `index.json` 解析、分类路径规范化与元数据序列化、Markdown 纯文本化、文章关键词 / 分类 / 标签筛选 |
+| `src/pages/admin/_admin/js/content-pages-utils.ts` | `src/pages/admin/_admin/js/categories-page.ts` · `src/pages/admin/_admin/js/posts-list-page.ts` · `src/pages/admin/_admin/js/editor-page.ts` | 内容管理页共用工具：DOM 查找、并发读取、列表骨架与连接状态订阅 |
+| `src/pages/admin/_admin/js/categories-page.ts` | `src/pages/admin/_admin/js/pages.ts` | 分类管理控制器：分类列表、搜索、新增 / 编辑弹窗、删除保护与待提交队列写入 |
+| `src/pages/admin/_admin/js/posts-list-page.ts` | `src/pages/admin/_admin/js/pages.ts` | 文章列表控制器：读取文章元信息，按关键词 / 分类 / 标签筛选，展示标题与摘要并提供编辑入口 |
+| `src/pages/admin/_admin/js/editor-page.ts` | `src/pages/admin/_admin/js/pages.ts` | 文章发布与编辑控制器：新建路径、frontmatter 图形化表单、Markdown 编辑 / 预览、保存与删除暂存 |
 | `src/pages/admin/_admin/js/data-form.ts` | `src/pages/admin/_admin/js/pages.ts` | 站点数据页共用表单控制器：按 `data-schemas.ts` 的字段声明渲染开关 / 输入 / 可增删列表，经 `ts-literal.ts` 解析与写回，文件里未声明的字段原样保留，改动暂存进待提交队列 |
 | `src/pages/admin/_admin/js/data-schemas.ts` | `src/pages/admin/_admin/js/data-form.ts` · `src/pages/admin/_admin/js/pages.ts` | 13 个数据页的表单字段声明（页面 → 文件 → 字段）；页面名是否在其中同时决定 `boot()` 是否按表单页分发 |
 | `src/pages/admin/_admin/js/ts-literal.ts` | `src/pages/admin/_admin/js/data-form.ts` | TS 字面量解析 / 序列化：只认 `export const` 的字面量值，替换也只动那段字面量，表达式导出（如 `cacheTTL = 60 * 60 * 1000`）与文件其余内容不碰 |

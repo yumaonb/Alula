@@ -1,5 +1,5 @@
 ---
-// categories.astro — 后台分类管理（列出仓库里的分类目录与 index.json）
+// categories.astro — 后台分类列表与新增、编辑、删除弹窗
 // 用法：路由 /admin/categories/
 //
 // 列表不是读某个配置：分类从仓库 src/content/posts/ 下的目录推出来，
@@ -7,6 +7,7 @@
 import { Icon } from 'astro-icon/components';
 
 import AdminLayout from './_admin/AdminLayout.astro';
+import './_admin/css/content-admin.css';
 ---
 
 <AdminLayout title="管理分类">
@@ -23,26 +24,197 @@ import AdminLayout from './_admin/AdminLayout.astro';
       </button>
     </div>
 
-    <div class="toolbar admin-needs-conn">
-      <input
-        class="input"
-        id="admin-cats-filter"
-        type="search"
-        placeholder="按路径筛选…"
-        autocomplete="off"
-        data-no-dirty
-      />
-    </div>
-    <ul class="file-list admin-needs-conn" id="admin-cats-list">
-      <li class="admin-skeleton-row">
-        <span class="admin-skeleton-line"></span>
-      </li>
-      <li class="admin-skeleton-row">
-        <span class="admin-skeleton-line"></span>
-      </li>
-      <li class="admin-skeleton-row">
-        <span class="admin-skeleton-line"></span>
-      </li>
-    </ul>
+    <section class="card content-panel content-category-panel admin-needs-conn">
+      <div class="content-list-head">
+        <div>
+          <h2 class="content-panel-title">分类目录</h2>
+          <p class="content-panel-meta" id="admin-cats-count">
+            加载中…
+          </p>
+        </div>
+        <div class="content-list-tools">
+          <input
+            class="input content-list-search"
+            id="admin-cats-filter"
+            type="search"
+            placeholder="搜索分类名称、路径或描述…"
+            autocomplete="off"
+            data-no-dirty
+          />
+          <button class="btn btn--primary" id="admin-cat-add" type="button">
+            <Icon is:inline name="mdi:plus" class="btn-icon" />
+            添加分类
+          </button>
+        </div>
+      </div>
+      <ul class="content-category-list" id="admin-cats-list">
+        <li class="admin-skeleton-row">
+          <span class="admin-skeleton-line"></span>
+        </li>
+        <li class="admin-skeleton-row">
+          <span class="admin-skeleton-line"></span>
+        </li>
+        <li class="admin-skeleton-row">
+          <span class="admin-skeleton-line"></span>
+        </li>
+      </ul>
+    </section>
+
+    <dialog class="content-dialog" id="admin-cat-add-dialog" aria-labelledby="admin-cat-add-title">
+      <form class="content-dialog-card" id="admin-cat-add-form">
+        <header class="content-dialog-head">
+          <div>
+            <p class="content-dialog-kicker">分类管理</p>
+            <h2 class="content-dialog-title" id="admin-cat-add-title">
+              添加分类
+            </h2>
+          </div>
+          <button
+            class="btn btn--sm btn--ghost"
+            id="admin-cat-add-close"
+            type="button"
+            aria-label="关闭"
+          >
+            <Icon is:inline name="mdi:close" class="btn-icon" />
+          </button>
+        </header>
+        <div class="content-dialog-body">
+          <label class="field content-field--first">
+            <span class="field-label">分类路径</span>
+            <input
+              class="input"
+              id="admin-cat-add-path"
+              type="text"
+              placeholder="例如 devnotes/css"
+              autocomplete="off"
+            />
+            <span class="field-hint" id="admin-cat-add-path-hint">
+              每级仅支持小写字母、数字与连字符，层级之间用 / 分隔。
+            </span>
+          </label>
+          <label class="field">
+            <span class="field-label">显示名</span>
+            <input
+              class="input"
+              id="admin-cat-add-name"
+              type="text"
+              placeholder="留空则使用末级目录名"
+              autocomplete="off"
+            />
+          </label>
+          <label class="field">
+            <span class="field-label">分类描述</span>
+            <textarea
+              class="input content-textarea"
+              id="admin-cat-add-description"
+              rows="4"
+              placeholder="可选"
+            ></textarea>
+          </label>
+        </div>
+        <footer class="content-dialog-actions">
+          <button class="btn" id="admin-cat-add-cancel" type="button">
+            取消
+          </button>
+          <button class="btn btn--primary" id="admin-cat-add-save" type="submit">
+            暂存分类
+          </button>
+        </footer>
+      </form>
+    </dialog>
+
+    <dialog
+      class="content-dialog"
+      id="admin-cat-edit-dialog"
+      aria-labelledby="admin-cat-edit-title"
+    >
+      <form class="content-dialog-card" id="admin-cat-edit-form">
+        <header class="content-dialog-head">
+          <div>
+            <p class="content-dialog-kicker">分类信息</p>
+            <h2 class="content-dialog-title" id="admin-cat-edit-title">
+              编辑分类
+            </h2>
+          </div>
+          <button
+            class="btn btn--sm btn--ghost"
+            id="admin-cat-edit-close"
+            type="button"
+            aria-label="关闭"
+          >
+            <Icon is:inline name="mdi:close" class="btn-icon" />
+          </button>
+        </header>
+        <div class="content-dialog-body">
+          <div class="content-path-line">
+            <span class="content-path-label">路径</span>
+            <span class="content-path-value" id="admin-cat-edit-path"></span>
+          </div>
+          <p class="hint" id="admin-cat-edit-summary"></p>
+          <label class="field">
+            <span class="field-label">显示名</span>
+            <input
+              class="input"
+              id="admin-cat-edit-name"
+              type="text"
+              placeholder="留空则使用末级目录名"
+              autocomplete="off"
+            />
+          </label>
+          <label class="field">
+            <span class="field-label">分类描述</span>
+            <textarea
+              class="input content-textarea"
+              id="admin-cat-edit-description"
+              rows="4"
+              placeholder="可选"
+            ></textarea>
+          </label>
+          <p class="field-error is-hidden" id="admin-cat-edit-error"></p>
+        </div>
+        <footer class="content-dialog-actions">
+          <button class="btn" id="admin-cat-edit-cancel" type="button">
+            取消
+          </button>
+          <button class="btn btn--primary" id="admin-cat-edit-save" type="submit">
+            暂存修改
+          </button>
+        </footer>
+      </form>
+    </dialog>
+
+    <dialog
+      class="content-dialog content-dialog--confirm"
+      id="admin-cat-delete-dialog"
+      aria-labelledby="admin-cat-delete-title"
+    >
+      <div class="content-dialog-card">
+        <header class="content-dialog-head">
+          <div>
+            <p class="content-dialog-kicker">删除分类</p>
+            <h2 class="content-dialog-title" id="admin-cat-delete-title">
+              确认删除
+            </h2>
+          </div>
+        </header>
+        <div class="content-dialog-body">
+          <p class="content-delete-message">
+            将删除分类 <strong id="admin-cat-delete-name"></strong> 的元数据文件：
+          </p>
+          <span class="content-path-value" id="admin-cat-delete-path"></span>
+          <p class="hint" id="admin-cat-delete-hint">
+            分类目录本身会在提交后随空目录消失；已有文章或子分类时不能删除。
+          </p>
+        </div>
+        <footer class="content-dialog-actions">
+          <button class="btn" id="admin-cat-delete-cancel" type="button">
+            取消
+          </button>
+          <button class="btn content-danger-button" id="admin-cat-delete-confirm" type="button">
+            暂存删除
+          </button>
+        </footer>
+      </div>
+    </dialog>
   </div>
 </AdminLayout>

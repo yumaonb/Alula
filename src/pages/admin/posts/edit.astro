@@ -1,80 +1,230 @@
 ---
-// edit.astro — 后台文章编辑器（左侧选文件，右侧改内容，改动进待提交队列）
-// 用法：路由 /admin/posts/edit/?path=分类/文件名.md
+// edit.astro — 后台文章发布页（无查询参数新建，?path=... 编辑已有文章）
+// 用法：路由 /admin/posts/edit/
 import { Icon } from 'astro-icon/components';
 
 import AdminLayout from '../_admin/AdminLayout.astro';
+import '../_admin/css/content-admin.css';
 ---
 
-<AdminLayout title="编辑文章">
-  <div class="admin-page" data-admin-page="editor" data-admin-title="编辑文章">
+<AdminLayout title="发布文章">
+  <div class="admin-page" data-admin-page="editor" data-admin-title="发布文章">
     <div class="admin-gate">
       <Icon is:inline name="mdi:lock-outline" class="admin-gate-icon" />
       <p>
         还没有连接 GitHub。
         <br />
-        填好仓库与访问令牌后即可编辑文章。
+        填好仓库与访问令牌后即可发布或编辑文章。
       </p>
       <button class="btn btn--primary" data-conn-open type="button">
         去连接
       </button>
     </div>
 
-    <div class="admin-editor admin-editor--plain admin-needs-conn">
-      <div class="admin-editor-files">
-        <input
-          class="input"
-          id="admin-file-filter"
-          type="search"
-          placeholder="筛选路径…"
-          autocomplete="off"
-          data-no-dirty
-        />
-        <ul class="file-list" id="admin-file-list">
-          <li class="admin-skeleton-row">
-            <span class="admin-skeleton-line"></span>
-          </li>
-          <li class="admin-skeleton-row">
-            <span class="admin-skeleton-line"></span>
-          </li>
-          <li class="admin-skeleton-row">
-            <span class="admin-skeleton-line"></span>
-          </li>
-        </ul>
-      </div>
+    <section
+      class="card content-editor-card admin-needs-conn"
+      id="admin-editor-stage"
+      aria-busy="true"
+    >
+      <header class="content-editor-head">
+        <div class="content-editor-heading">
+          <h2 class="content-panel-title" id="admin-editor-heading">
+            新建文章
+          </h2>
+          <p class="content-panel-meta" id="admin-editor-subtitle">
+            填写元信息并撰写正文
+          </p>
+        </div>
+        <div class="content-mode-tabs" role="tablist" aria-label="编辑模式">
+          <button
+            class="content-mode-tab is-active"
+            id="admin-editor-mode-edit"
+            type="button"
+            role="tab"
+            aria-selected="true"
+            aria-controls="admin-editor-source-panel"
+          >
+            <Icon is:inline name="mdi:pencil-outline" class="btn-icon" />
+            编辑
+          </button>
+          <button
+            class="content-mode-tab"
+            id="admin-editor-mode-preview"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            aria-controls="admin-editor-preview-panel"
+          >
+            <Icon is:inline name="mdi:eye-outline" class="btn-icon" />
+            预览
+          </button>
+        </div>
+      </header>
 
-      <div class="admin-editor-main">
-        <div class="admin-editor-stage is-loading" id="admin-editor-stage" aria-busy="true">
-          <textarea
-            class="admin-editor-text"
-            id="admin-editor-text"
-            spellcheck="false"
-            placeholder="从左侧选一个文件，或回到文章管理新建一个路径"
-          ></textarea>
-
-          <div class="admin-editor-skeleton" aria-hidden="true">
-            <div class="admin-skeleton">
-              <span class="admin-skeleton-line admin-skeleton-line--medium"></span>
-              <span class="admin-skeleton-line"></span>
-              <span class="admin-skeleton-line"></span>
-              <span class="admin-skeleton-line admin-skeleton-line--short"></span>
-              <span class="admin-skeleton-line"></span>
-              <span class="admin-skeleton-line admin-skeleton-line--medium"></span>
-            </div>
-          </div>
-
-          <div class="admin-form-actions">
-            <button class="btn" id="admin-editor-delete" disabled>
-              <Icon is:inline name="mdi:delete-outline" class="btn-icon" />
-              暂存删除
-            </button>
-            <button class="btn btn--primary" id="admin-editor-save" disabled>
-              <Icon is:inline name="mdi:content-save-outline" class="btn-icon" />
-              暂存改动
-            </button>
-          </div>
+      <div class="content-editor-loading" aria-hidden="true">
+        <div class="admin-skeleton">
+          <span class="admin-skeleton-line admin-skeleton-line--short"></span>
+          <span class="admin-skeleton-line"></span>
+          <span class="admin-skeleton-line admin-skeleton-line--medium"></span>
+          <span class="admin-skeleton-line"></span>
+          <span class="admin-skeleton-line admin-skeleton-line--short"></span>
         </div>
       </div>
-    </div>
+
+      <div class="content-editor-content">
+        <div class="content-path-bar">
+          <span class="content-path-label">文章路径</span>
+          <span class="content-path-value" id="admin-editor-path-display">
+            尚未命名
+          </span>
+        </div>
+
+        <div class="content-new-path" id="admin-editor-new-fields">
+          <label class="field content-new-path-field">
+            <span class="field-label">分类路径</span>
+            <input
+              class="input"
+              id="admin-editor-category"
+              type="text"
+              placeholder="留空表示根目录，例如 devnotes/css"
+              autocomplete="off"
+            />
+          </label>
+          <label class="field content-new-path-field">
+            <span class="field-label">文件名</span>
+            <input
+              class="input"
+              id="admin-editor-filename"
+              type="text"
+              placeholder="例如 grid-layout"
+              autocomplete="off"
+            />
+          </label>
+          <p class="field-hint" id="admin-editor-path-hint">
+            路径每级仅支持小写字母、数字与连字符；文件名末尾会自动补 .md。
+          </p>
+        </div>
+
+        <div class="content-editor-section">
+          <div class="content-editor-section-head">
+            <h3 class="content-editor-section-title">源信息</h3>
+            <p class="content-editor-section-note">这些字段会写入文章的 frontmatter</p>
+          </div>
+          <div class="content-meta-grid">
+            <label class="field content-field--wide">
+              <span class="field-label">标题</span>
+              <input
+                class="input"
+                id="admin-editor-title"
+                type="text"
+                placeholder="文章标题"
+                autocomplete="off"
+              />
+            </label>
+            <label class="field">
+              <span class="field-label">日期</span>
+              <input class="input" id="admin-editor-date" type="date" />
+            </label>
+            <label class="field">
+              <span class="field-label">封面图片</span>
+              <input
+                class="input"
+                id="admin-editor-image"
+                type="text"
+                placeholder="./images/cover.webp"
+                autocomplete="off"
+              />
+            </label>
+            <label class="field content-field--wide">
+              <span class="field-label">描述</span>
+              <textarea
+                class="input content-textarea"
+                id="admin-editor-description"
+                rows="3"
+                placeholder="用于列表摘要、搜索与分享卡片"
+              ></textarea>
+            </label>
+            <label class="field content-field--wide">
+              <span class="field-label">标签</span>
+              <input
+                class="input"
+                id="admin-editor-tags"
+                type="text"
+                placeholder="多个标签用逗号分隔，例如 前端, CSS"
+                autocomplete="off"
+              />
+            </label>
+            <div class="content-toggle-group content-field--wide">
+              <label class="content-toggle">
+                <span class="content-toggle-copy">
+                  <span class="field-label">置顶</span>
+                  <span class="field-hint">在文章列表中优先显示</span>
+                </span>
+                <input class="switch" id="admin-editor-pinned" type="checkbox" />
+              </label>
+              <label class="content-toggle">
+                <span class="content-toggle-copy">
+                  <span class="field-label">隐藏</span>
+                  <span class="field-hint">不出现在列表、分类、标签与订阅源中</span>
+                </span>
+                <input class="switch" id="admin-editor-hidden" type="checkbox" />
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="content-editor-section content-body-section">
+          <div class="content-editor-section-head">
+            <h3 class="content-editor-section-title">正文</h3>
+            <p class="content-editor-section-note">Markdown</p>
+          </div>
+
+          <div
+            class="content-editor-panel"
+            id="admin-editor-source-panel"
+            role="tabpanel"
+            aria-labelledby="admin-editor-mode-edit"
+          >
+            <textarea
+              class="content-editor-body"
+              id="admin-editor-body"
+              spellcheck="false"
+              placeholder="从这里开始写 Markdown…"
+            ></textarea>
+          </div>
+
+          <div
+            class="content-editor-panel content-preview-panel is-hidden"
+            id="admin-editor-preview-panel"
+            role="tabpanel"
+            aria-labelledby="admin-editor-mode-preview"
+          >
+            <article class="content-preview-article">
+              <header class="content-preview-header">
+                <h1 class="content-preview-title" id="admin-editor-preview-title">
+                  文章标题
+                </h1>
+                <div class="content-preview-meta" id="admin-editor-preview-meta"></div>
+                <p class="content-preview-description" id="admin-editor-preview-description"></p>
+              </header>
+              <div class="content-preview-body" id="admin-editor-preview-body"></div>
+            </article>
+          </div>
+        </div>
+
+        <p class="field-error is-hidden" id="admin-editor-error"></p>
+
+        <footer class="content-editor-actions">
+          <button class="btn" id="admin-editor-delete" type="button" disabled>
+            <Icon is:inline name="mdi:delete-outline" class="btn-icon" />
+            暂存删除
+          </button>
+          <button class="btn btn--primary" id="admin-editor-save" type="button" disabled>
+            <Icon is:inline name="mdi:content-save-outline" class="btn-icon" />
+            暂存文章
+          </button>
+        </footer>
+      </div>
+    </section>
   </div>
 </AdminLayout>
