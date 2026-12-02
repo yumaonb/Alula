@@ -428,7 +428,10 @@ export function initPostsList(): Cleanup {
     }
 
     entries = [...effective.values()].sort(
-      (a, b) => (b.date || '').localeCompare(a.date || '') || a.path.localeCompare(b.path),
+      (a, b) => {
+        if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+        return (b.date || '').localeCompare(a.date || '') || a.path.localeCompare(b.path);
+      },
     );
   }
 
@@ -622,6 +625,33 @@ export function initPostsList(): Cleanup {
       editLink.href = `/admin/posts/edit/?path=${encodeURIComponent(entry.path)}`;
       editLink.textContent = '编辑';
       actions.appendChild(editLink);
+
+      const pinBtn = document.createElement('button');
+      pinBtn.type = 'button';
+      pinBtn.className = 'btn btn--sm';
+      pinBtn.dataset.postAction = entry.pinned ? 'unpin' : 'pin';
+      pinBtn.dataset.postPath = entry.path;
+      pinBtn.title = entry.pinned ? '取消置顶' : '置顶';
+      pinBtn.textContent = entry.pinned ? '取消置顶' : '置顶';
+      actions.appendChild(pinBtn);
+
+      const hideBtn = document.createElement('button');
+      hideBtn.type = 'button';
+      hideBtn.className = 'btn btn--sm';
+      hideBtn.dataset.postAction = entry.hidden ? 'show' : 'hide';
+      hideBtn.dataset.postPath = entry.path;
+      hideBtn.title = entry.hidden ? '取消隐藏' : '隐藏';
+      hideBtn.textContent = entry.hidden ? '取消隐藏' : '隐藏';
+      actions.appendChild(hideBtn);
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'btn btn--sm content-danger-button';
+      delBtn.dataset.postAction = 'delete';
+      delBtn.dataset.postPath = entry.path;
+      delBtn.title = '删除';
+      delBtn.textContent = '删除';
+      actions.appendChild(delBtn);
       row.appendChild(actions);
       list.appendChild(row);
     }
@@ -687,9 +717,41 @@ export function initPostsList(): Cleanup {
     if (filterDialog?.open) filterDialog.close();
   }
 
+  function stageSingleFlagChange(action: Exclude<PostBulkAction, 'delete'>, path: string): void {
+    if (adminStore.state.committing) {
+      toast('正在提交，暂时不能暂存修改', 'error');
+      return;
+    }
+    const entry = entries.find((item) => item.path === path);
+    if (!entry || !isSelectable(entry)) return;
+    const config = flagActions[action];
+    const parsed = contentAdmin.parseFrontmatter(entry.source ?? '');
+    const currentValue = config.field === 'pinned' ? parsed.pinned : parsed.hidden;
+    if (currentValue === config.value) return;
+    const draft =
+      config.field === 'pinned'
+        ? { ...parsed, pinned: config.value }
+        : { ...parsed, hidden: config.value };
+    adminStore.stage(path, contentAdmin.serializePostMarkdown(draft), entry.original);
+    rebindList();
+    toast(`${config.label}已暂存，记得提交`);
+  }
+
   function onListClick(event: MouseEvent): void {
     const target = event.target;
     if (!(target instanceof HTMLElement)) return;
+
+    const actionBtn = target.closest<HTMLElement>('[data-post-action]');
+    if (actionBtn) {
+      const action = actionBtn.dataset.postAction;
+      const path = actionBtn.dataset.postPath ?? '';
+      if (action === 'delete') {
+        openDeleteDialog([path]);
+        return;
+      }
+      stageSingleFlagChange(action as Exclude<PostBulkAction, 'delete'>, path);
+      return;
+    }
 
     const categoryChip = target.closest<HTMLElement>('[data-filter-category]');
     if (categoryChip) {

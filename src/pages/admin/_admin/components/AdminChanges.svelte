@@ -1,8 +1,6 @@
 <!-- AdminChanges.svelte — 待提交改动面板（后台布局常驻岛，swup 切页不消失）
      用法：<AdminChanges client:idle />（AdminLayout 中，#swup 之外，只水合一次） -->
 <script lang="ts">
-  import { onMount } from 'svelte';
-
   import { commitStaged } from '../js/github';
   import { adminStore, type StagedChange } from '../js/store';
   import { toast } from '../js/toast';
@@ -56,13 +54,13 @@
     }
   }
 
-  onMount(() =>
-    adminStore.subscribe((state) => {
+  $effect(() => {
+    return adminStore.subscribe((state) => {
       connected = state.connected;
       changes = state.changes;
       if (state.changes.length === 0) open = false;
-    }),
-  );
+    });
+  });
 </script>
 
 {#if connected}
