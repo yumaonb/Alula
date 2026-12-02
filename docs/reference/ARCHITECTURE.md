@@ -205,10 +205,10 @@ motion 用法守两条约定：
 | `src/pages/admin/_admin/js/dirty-guard.ts` | `AdminLayout`（副作用引入）· `pages.ts` · `data-form.ts` | 后台「未暂存修改」的离开拦截：swup 站内跳转不触发浏览器卸载，在捕获阶段拦后台内链接点击（取消时 `preventDefault` + `stopPropagation`，swup 的点击委托不检查 `defaultPrevented`）；刷新 / 关页 / 跳出后台（整页加载）走 `beforeunload`，含已暂存未提交的改动。「未暂存」判定只有通用基线一个来源：对 `#swup` 内的 `input` / `textarea` / `select` 自动拍快照、偏离即脏，新页面免登记默认就有离开提示；新增控件由 MutationObserver 在入 DOM 瞬间拍基线（JS 晚渲染与动态生成的控件不漏拍）；表单控制器在暂存成功后调 `retakeBaseline()` 推进基线（暂存不改控件值）；值变化不属于业务数据的控件（筛选框、路径输入等）挂 `data-no-dirty` 排除 |
 | `src/pages/admin/_admin/js/toast.ts` | `shell.ts` · `pages.ts` · `data-form.ts` · `AdminChanges` | 后台顶部提示队列：右上角堆叠（新提示排下边、最旧最先消失）、右侧滑入滑出、底部进度条倒计时、悬停 / 聚焦暂停、最多同屏 5 条；挂在 `#admin-toast-stack`（`#swup` 之外，切页不丢） |
 | `src/pages/admin/_admin/js/pages.ts` | `AdminLayout` | 后台页面控制器：按 `data-admin-page` 分发各页（仪表盘 / 文章管理 / 分类管理 / 文章发布与编辑 / 数据页），`astro:after-swap` 后重绑 |
-| `src/pages/admin/_admin/js/content-admin.ts` | `src/pages/admin/_admin/js/pages.ts` | 分类管理与文章管理共用：frontmatter / `index.json` 解析、分类路径规范化与元数据序列化、Markdown 纯文本化、文章关键词 / 分类 / 标签筛选 |
+| `src/pages/admin/_admin/js/content-admin.ts` | `src/pages/admin/_admin/js/pages.ts` | 分类管理与文章管理共用：frontmatter / `index.json` 解析、分类路径规范化、分类名称与父子树构建（仅显示名称、不含根节点）、元数据序列化、Markdown 纯文本化、文章关键词 / 分类 / 标签筛选 |
 | `src/pages/admin/_admin/js/content-pages-utils.ts` | `src/pages/admin/_admin/js/categories-page.ts` · `src/pages/admin/_admin/js/posts-list-page.ts` · `src/pages/admin/_admin/js/editor-page.ts` | 内容管理页共用工具：DOM 查找、并发读取、列表骨架与连接状态订阅 |
 | `src/pages/admin/_admin/js/categories-page.ts` | `src/pages/admin/_admin/js/pages.ts` | 分类管理控制器：分类列表、搜索、多选、新增 / 编辑弹窗、单条 / 批量删除保护与待提交队列写入 |
-| `src/pages/admin/_admin/js/posts-list-page.ts` | `src/pages/admin/_admin/js/pages.ts` | 文章列表控制器：读取文章元信息，按关键词 / 分类 / 标签筛选，展示标题与摘要并提供编辑入口 |
+| `src/pages/admin/_admin/js/posts-list-page.ts` | `src/pages/admin/_admin/js/pages.ts` | 文章列表控制器：读取文章与分类元信息，维护搜索框及筛选弹窗（搜索 / 分类树 / 标签），展示标题与摘要并提供编辑入口；选择模式支持多选及批量暂存置顶 / 取消置顶 / 隐藏 / 取消隐藏 / 删除 |
 | `src/pages/admin/_admin/js/editor-page.ts` | `src/pages/admin/_admin/js/pages.ts` | 文章发布与编辑控制器：新建路径、frontmatter 图形化表单、Markdown 编辑 / 预览、保存与删除暂存 |
 | `src/pages/admin/_admin/js/data-form.ts` | `src/pages/admin/_admin/js/pages.ts` | 站点数据页共用表单控制器：按 `data-schemas.ts` 的字段声明渲染开关 / 输入 / 可增删列表，经 `ts-literal.ts` 解析与写回，文件里未声明的字段原样保留，改动暂存进待提交队列 |
 | `src/pages/admin/_admin/js/data-schemas.ts` | `src/pages/admin/_admin/js/data-form.ts` · `src/pages/admin/_admin/js/pages.ts` | 13 个数据页的表单字段声明（页面 → 文件 → 字段）；页面名是否在其中同时决定 `boot()` 是否按表单页分发 |

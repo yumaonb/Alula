@@ -22,8 +22,8 @@ export interface CategoryMetaResult {
 
 export interface PostFilterInput {
   query: string;
-  category: string;
-  tag: string;
+  categories: readonly string[];
+  tags: readonly string[];
 }
 
 export interface FilterablePost {
@@ -33,6 +33,12 @@ export interface FilterablePost {
   category: string;
   tags: string[];
   bodyText: string;
+}
+
+export interface CategoryTreeNode {
+  path: string;
+  name: string;
+  children: CategoryTreeNode[];
 }
 
 export interface PostDraft {
@@ -229,6 +235,37 @@ function categoryPathsOf(categories: string[]): string[] {
   return [...paths].sort((a, b) => a.localeCompare(b));
 }
 
+function buildCategoryTree(
+  paths: Iterable<string>,
+  namesByPath: ReadonlyMap<string, string>,
+): CategoryTreeNode[] {
+  const nodes = new Map<string, CategoryTreeNode>();
+  for (const categoryPath of paths) {
+    const segments = categoryPath.split('/').filter(Boolean);
+    for (let index = 1; index <= segments.length; index++) {
+      const path = segments.slice(0, index).join('/');
+      if (!nodes.has(path)) nodes.set(path, { path, name: '', children: [] });
+    }
+  }
+
+  const roots: CategoryTreeNode[] = [];
+  for (const node of nodes.values()) {
+    const fallbackName = node.path.split('/').pop() ?? node.path;
+    node.name = namesByPath.get(node.path)?.trim() || fallbackName;
+    const parentPath = node.path.slice(0, node.path.lastIndexOf('/'));
+    const parent = parentPath ? nodes.get(parentPath) : null;
+    if (parent) parent.children.push(node);
+    else roots.push(node);
+  }
+
+  const sortNodes = (items: CategoryTreeNode[]): void => {
+    items.sort((a, b) => a.name.localeCompare(b.name) || a.path.localeCompare(b.path));
+    for (const item of items) sortNodes(item.children);
+  };
+  sortNodes(roots);
+  return roots;
+}
+
 function markdownToPlainText(markdown: string): string {
   const lines = markdown
     .replace(/\r\n/g, '\n')
@@ -268,8 +305,15 @@ function matchesCategory(postCategory: string, filter: string): boolean {
 function filterPosts<T extends FilterablePost>(posts: T[], filters: PostFilterInput): T[] {
   const query = filters.query.trim().toLocaleLowerCase();
   return posts.filter((post) => {
-    if (!matchesCategory(post.category, filters.category)) return false;
-    if (filters.tag && !post.tags.includes(filters.tag)) return false;
+    if (
+      filters.categories.length > 0 &&
+      !filters.categories.some((category) => matchesCategory(post.category, category))
+    ) {
+      return false;
+    }
+    if (filters.tags.length > 0 && !filters.tags.some((tag) => post.tags.includes(tag))) {
+      return false;
+    }
     if (!query) return true;
 
     const haystack = [post.title, post.path, post.description, post.tags.join(' '), post.bodyText]
@@ -467,6 +511,7 @@ export const contentAdmin = {
   categoryPathOf,
   fileStem,
   categoryPathsOf,
+  buildCategoryTree,
   normalizePostFileName,
   buildPostPath,
   serializePostMarkdown,

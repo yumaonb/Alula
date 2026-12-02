@@ -82,7 +82,28 @@ test('分类路径：规范化层级，拒绝空路径、大写字母与空格',
   assert.equal(contentAdmin.normalizeCategoryPath('///'), null);
 });
 
-test('文章筛选：父分类包含子分类，标签精确匹配，关键词搜到正文', () => {
+test('分类树：元数据名称优先并回退末级目录，父子嵌套且不生成根目录节点', () => {
+  const tree = contentAdmin.buildCategoryTree(
+    ['devnotes', 'devnotes/css', 'notes'],
+    new Map([
+      ['devnotes', '开发笔记'],
+      ['devnotes/css', 'CSS 技巧'],
+      ['notes', '  '],
+    ]),
+  );
+
+  assert.deepEqual(tree, [
+    {
+      path: 'devnotes',
+      name: '开发笔记',
+      children: [{ path: 'devnotes/css', name: 'CSS 技巧', children: [] }],
+    },
+    { path: 'notes', name: 'notes', children: [] },
+  ]);
+  assert.ok(tree.every((node) => node.path !== ''));
+});
+
+test('文章筛选：分类与标签可多选，父分类包含子分类，关键词搜到正文', () => {
   const posts = [
     {
       path: 'src/content/posts/devnotes/css/grid.md',
@@ -112,21 +133,38 @@ test('文章筛选：父分类包含子分类，标签精确匹配，关键词�
 
   const childMatches = contentAdmin.filterPosts(posts, {
     query: '',
-    category: 'devnotes',
-    tag: '',
+    categories: ['devnotes'],
+    tags: [],
   });
   assert.deepEqual(
     childMatches.map((post) => post.path),
     ['src/content/posts/devnotes/css/grid.md', 'src/content/posts/devnotes/vite.md'],
   );
 
-  const cssOnly = contentAdmin.filterPosts(posts, { query: '', category: '', tag: 'css' });
+  const cssOnly = contentAdmin.filterPosts(posts, { query: '', categories: [], tags: ['css'] });
   assert.equal(cssOnly.length, 2);
+
+  const multiMatches = contentAdmin.filterPosts(posts, {
+    query: '',
+    categories: ['devnotes', 'devnotes-css'],
+    tags: ['css', '配置'],
+  });
+  assert.deepEqual(
+    multiMatches.map((post) => post.path),
+    [
+      'src/content/posts/devnotes/css/grid.md',
+      'src/content/posts/devnotes/vite.md',
+      'src/content/posts/devnotes-css/readme.md',
+    ],
+  );
+
+  const unfiltered = contentAdmin.filterPosts(posts, { query: '', categories: [], tags: [] });
+  assert.equal(unfiltered.length, posts.length);
 
   const bodyMatch = contentAdmin.filterPosts(posts, {
     query: '容器查询',
-    category: '',
-    tag: '',
+    categories: [],
+    tags: [],
   });
   assert.deepEqual(
     bodyMatch.map((post) => post.path),
