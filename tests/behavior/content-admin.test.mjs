@@ -82,6 +82,22 @@ test('分类路径：规范化层级，拒绝空路径、大写字母与空格',
   assert.equal(contentAdmin.normalizeCategoryPath('///'), null);
 });
 
+test('分类路径：在指定父分类下创建单级目录，根分类仍可直接创建', () => {
+  assert.equal(contentAdmin.buildCategoryPath('devnotes', 'css-grid'), 'devnotes/css-grid');
+  assert.equal(contentAdmin.buildCategoryPath('/devnotes/', 'css-grid'), 'devnotes/css-grid');
+  assert.equal(contentAdmin.buildCategoryPath('', 'devnotes'), 'devnotes');
+  assert.equal(contentAdmin.buildCategoryPath('devnotes', 'css/grid'), null);
+  assert.equal(contentAdmin.buildCategoryPath('DevNotes', 'css-grid'), null);
+  assert.equal(contentAdmin.buildCategoryPath('devnotes', ''), null);
+});
+
+test('文章分类筛选：从 URL 查询读取并规范化分类路径', () => {
+  assert.equal(contentAdmin.categoryFilterFromSearch('?category=devnotes%2Fcss'), 'devnotes/css');
+  assert.equal(contentAdmin.categoryFilterFromSearch('?category=/devnotes/css/'), 'devnotes/css');
+  assert.equal(contentAdmin.categoryFilterFromSearch('?category=DevNotes'), null);
+  assert.equal(contentAdmin.categoryFilterFromSearch(''), null);
+});
+
 test('分类树：元数据名称优先并回退末级目录，父子嵌套且不生成根目录节点', () => {
   const tree = contentAdmin.buildCategoryTree(
     ['devnotes', 'devnotes/css', 'notes'],

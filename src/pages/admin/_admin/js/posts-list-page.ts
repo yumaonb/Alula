@@ -141,6 +141,8 @@ export function initPostsList(): Cleanup {
   let draftCategories = new Set<string>();
   let draftTags = new Set<string>();
   const expandedCategoryPaths = new Set<string>();
+  const initialCategoryPath = contentAdmin.categoryFilterFromSearch(window.location.search);
+  let isInitialCategoryPending = Boolean(initialCategoryPath);
 
   function effectiveMetaCategoryPaths(): Set<string> {
     const paths = new Set(metaCategoryPaths);
@@ -370,6 +372,14 @@ export function initPostsList(): Cleanup {
   }
 
   function syncFilterOptions(): void {
+    if (isInitialCategoryPending && initialCategoryPath) {
+      const initialPaths = availableCategoryPaths();
+      if (initialPaths.has(initialCategoryPath)) {
+        selectedCategories.add(initialCategoryPath);
+        isInitialCategoryPending = false;
+      }
+    }
+
     const categoryPaths = availableCategoryPaths();
     for (const path of selectedCategories) {
       if (!categoryPaths.has(path)) selectedCategories.delete(path);

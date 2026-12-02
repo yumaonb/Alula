@@ -26,6 +26,8 @@ interface CategoryRecord {
   totalCount: number;
 }
 
+type CategoryTreeNode = ReturnType<typeof contentAdmin.buildCategoryTree>[number];
+
 function metaPathOf(categoryPath: string): string {
   return `${POSTS_PREFIX}${categoryPath}/index.json`;
 }
@@ -71,6 +73,9 @@ export function initCategoriesPage(): Cleanup {
   const list = byId<HTMLUListElement>('admin-cats-list');
   const filter = byId<HTMLInputElement>('admin-cats-filter');
   const count = byId<HTMLElement>('admin-cats-count');
+  const multiselect = byId<HTMLButtonElement>('admin-cats-multiselect');
+  const multiselectLabel = byId<HTMLElement>('admin-cats-multiselect-label');
+  const bulk = byId<HTMLElement>('admin-cats-bulk');
   const selectAll = byId<HTMLInputElement>('admin-cats-select-all');
   const selectedCount = byId<HTMLElement>('admin-cats-selected-count');
   const bulkDelete = byId<HTMLButtonElement>('admin-cats-bulk-delete');
@@ -78,8 +83,9 @@ export function initCategoriesPage(): Cleanup {
   const addButton = byId<HTMLButtonElement>('admin-cat-add');
   const addDialog = byId<HTMLDialogElement>('admin-cat-add-dialog');
   const addForm = byId<HTMLFormElement>('admin-cat-add-form');
-  const addPath = byId<HTMLInputElement>('admin-cat-add-path');
-  const addPathHint = byId<HTMLElement>('admin-cat-add-path-hint');
+  const addParent = byId<HTMLSelectElement>('admin-cat-add-parent');
+  const addSlug = byId<HTMLInputElement>('admin-cat-add-slug');
+  const addSlugHint = byId<HTMLElement>('admin-cat-add-slug-hint');
   const addName = byId<HTMLInputElement>('admin-cat-add-name');
   const addDescription = byId<HTMLTextAreaElement>('admin-cat-add-description');
   const addCancel = byId<HTMLButtonElement>('admin-cat-add-cancel');
@@ -88,7 +94,6 @@ export function initCategoriesPage(): Cleanup {
   const editDialog = byId<HTMLDialogElement>('admin-cat-edit-dialog');
   const editForm = byId<HTMLFormElement>('admin-cat-edit-form');
   const editPath = byId<HTMLElement>('admin-cat-edit-path');
-  const editSummary = byId<HTMLElement>('admin-cat-edit-summary');
   const editName = byId<HTMLInputElement>('admin-cat-edit-name');
   const editDescription = byId<HTMLTextAreaElement>('admin-cat-edit-description');
   const editError = byId<HTMLElement>('admin-cat-edit-error');
@@ -108,9 +113,11 @@ export function initCategoriesPage(): Cleanup {
   let remoteMetaSources = new Map<string, string | null>();
   let remoteMetaFailures = new Set<string>();
   let categories: CategoryRecord[] = [];
+  let expandedPaths = new Set<string>();
   let selectedPaths = new Set<string>();
   let pendingDeletePaths: string[] = [];
   let visibleSelectablePaths: string[] = [];
+  let isSelectionMode = false;
   let editingPath = '';
   let isLoading = false;
   let loadFailed = false;
@@ -181,18 +188,6 @@ export function initCategoriesPage(): Cleanup {
       });
   }
 
-  function stateOf(record: CategoryRecord): { text: string; className: string } {
-    const meta = categoryMetaValue(record);
-    const staged = adminStore.changeOf(metaPathOf(record.path));
-    if (record.loadFailed) return { text: '加载失败', className: 'badge is-error' };
-    if (staged?.content === null) return { text: '已暂存删除', className: 'badge is-delete' };
-    if (staged) return { text: '已暂存', className: 'badge is-staged' };
-    if (record.metaExists && !meta.isValid)
-      return { text: 'JSON 无效', className: 'badge is-error' };
-    if (record.metaExists) return { text: '原文件', className: 'badge' };
-    return { text: '待配置', className: 'badge is-dirty' };
-  }
-
   function pruneSelectedPaths(visiblePaths: Set<string>): void {
     for (const path of selectedPaths) {
       if (!visiblePaths.has(path)) selectedPaths.delete(path);
@@ -229,7 +224,7 @@ export function initCategoriesPage(): Cleanup {
           ? '当前列表没有可安全删除的分类'
           : '选择当前列表中可安全删除的分类';
     }
-    if (selectedCount) selectedCount.textContent = String(selectedPaths.size);
+    if (selectedCount) selectedCount.textContent = `已选 ${selectedPaths.size} 个`;
     if (bulkDelete) {
       bulkDelete.disabled = selectedPaths.size === 0 || adminStore.state.committing;
       bulkDelete.setAttribute(
@@ -241,52 +236,157 @@ export function initCategoriesPage(): Cleanup {
     }
   }
 
+  function syncSelectionModeUi(): void {
+    if (bulk) bulk.hidden = !isSelectionMode;
+    multiselect?.setAttribute('aria-pressed', String(isSelectionMode));
+    multiselect?.classList.toggle('is-active', isSelectionMode);
+    if (multiselectLabel) multiselectLabel.textContent = isSelectionMode ? '退出多选' : '多选';
+  }
+
+  function renderAddParentOptions(): void {
+    if (!addParent) return;
+    const previousValue = addParent.value;
+    addParent.textContent = '';
+
+    const rootOption = document.createElement('option');
+    rootOption.value = '';
+    rootOption.textContent = '根目录';
+    addParent.appendChild(rootOption);
+
+    const namesByPath = new Map(
+      categories.map((record) => [record.path, categoryMetaValue(record).name] as const),
+    );
+    const tree = contentAdmin.buildCategoryTree(
+      categories.map((record) => record.path),
+      namesByPath,
+    );
+    const appendOptions = (
+      nodes: ReturnType<typeof contentAdmin.buildCategoryTree>,
+      depth: number,
+    ): void => {
+      for (const node of nodes) {
+        const option = document.createElement('option');
+        option.value = node.path;
+        option.textContent = `${'\u00A0\u00A0'.repeat(depth)}${node.name}`;
+        addParent.appendChild(option);
+        appendOptions(node.children, depth + 1);
+      }
+    };
+    appendOptions(tree, 0);
+
+    addParent.value = categories.some((record) => record.path === previousValue)
+      ? previousValue
+      : '';
+  }
+
+  function addParentLabel(): string {
+    const parentPath = addParent?.value ?? '';
+    if (!parentPath) return '根目录';
+    const record = categories.find((item) => item.path === parentPath);
+    if (!record) return '根目录';
+    return categoryMetaValue(record).name || categoryLabel(record.path);
+  }
+
+  function categoryMatchesQuery(record: CategoryRecord, query: string): boolean {
+    const meta = categoryMetaValue(record);
+    return [record.path, meta.name, meta.description]
+      .join('\n')
+      .toLocaleLowerCase()
+      .includes(query);
+  }
+
+  function filterCategoryTree(
+    nodes: CategoryTreeNode[],
+    query: string,
+    recordsByPath: ReadonlyMap<string, CategoryRecord>,
+  ): CategoryTreeNode[] {
+    return nodes.flatMap((node) => {
+      const children = filterCategoryTree(node.children, query, recordsByPath);
+      const record = recordsByPath.get(node.path);
+      if (!record) return children;
+      if (!query || categoryMatchesQuery(record, query) || children.length > 0) {
+        return [{ ...node, children }];
+      }
+      return [];
+    });
+  }
+
+  function appendCategoryRows(
+    nodes: CategoryTreeNode[],
+    depth: number,
+    query: string,
+    recordsByPath: ReadonlyMap<string, CategoryRecord>,
+    rows: Array<{
+      record: CategoryRecord;
+      depth: number;
+      hasChildren: boolean;
+      isExpanded: boolean;
+    }>,
+  ): void {
+    for (const node of nodes) {
+      const record = recordsByPath.get(node.path);
+      if (!record) continue;
+      const hasChildren = node.children.length > 0;
+      const isExpanded = Boolean(query) || expandedPaths.has(node.path);
+      rows.push({ record, depth, hasChildren, isExpanded });
+      if (hasChildren && isExpanded) {
+        appendCategoryRows(node.children, depth + 1, query, recordsByPath, rows);
+      }
+    }
+  }
+
+  function normalizedAddPath(): string | null {
+    return contentAdmin.buildCategoryPath(addParent?.value ?? '', addSlug?.value ?? '');
+  }
+
   function syncAddPathState(): void {
-    if (!addPath || !addPathHint) return;
-    const value = addPath.value.trim();
+    if (!addSlug || !addSlugHint) return;
+    const value = addSlug.value.trim();
     if (!value) {
-      addPath.removeAttribute('aria-invalid');
-      addPathHint.classList.remove('is-invalid');
-      addPathHint.textContent = '每级仅支持小写字母、数字与连字符，层级之间用 / 分隔。';
+      addSlug.removeAttribute('aria-invalid');
+      addSlugHint.classList.remove('is-invalid');
+      addSlugHint.textContent = '仅填写当前层级的目录名，支持小写字母、数字与连字符。';
       return;
     }
 
-    const normalized = contentAdmin.normalizeCategoryPath(value);
+    const normalized = normalizedAddPath();
     if (!normalized) {
-      addPath.setAttribute('aria-invalid', 'true');
-      addPathHint.classList.add('is-invalid');
-      addPathHint.textContent = '格式不正确：每级只能由小写字母、数字和连字符组成。';
+      addSlug.setAttribute('aria-invalid', 'true');
+      addSlugHint.classList.add('is-invalid');
+      addSlugHint.textContent = '格式不正确：只能使用小写字母、数字和连字符。';
       return;
     }
     if (categories.some((record) => record.path === normalized)) {
-      addPath.setAttribute('aria-invalid', 'true');
-      addPathHint.classList.add('is-invalid');
-      addPathHint.textContent = `分类 ${normalized} 已存在，请直接编辑已有分类。`;
+      addSlug.setAttribute('aria-invalid', 'true');
+      addSlugHint.classList.add('is-invalid');
+      addSlugHint.textContent = `分类 ${normalized} 已存在，请直接编辑已有分类。`;
       return;
     }
 
-    addPath.removeAttribute('aria-invalid');
-    addPathHint.classList.remove('is-invalid');
-    addPathHint.textContent = `将创建 ${metaPathOf(normalized)}。`;
+    addSlug.removeAttribute('aria-invalid');
+    addSlugHint.classList.remove('is-invalid');
+    const name = addName?.value.trim() || categoryLabel(normalized);
+    addSlugHint.textContent = `将在「${addParentLabel()}」下创建「${name}」：${metaPathOf(normalized)}。`;
   }
 
   function resetAddForm(): void {
     addForm?.reset();
-    if (addPath) addPath.removeAttribute('aria-invalid');
+    renderAddParentOptions();
+    if (addSlug) addSlug.removeAttribute('aria-invalid');
     syncAddPathState();
     retakeBaseline();
   }
 
   function resetEditForm(): void {
     const record = categories.find((item) => item.path === editingPath);
-    const meta = record ? categoryMetaValue(record) : { name: '', description: '' };
+    const meta = record ? categoryMetaValue(record) : null;
     if (editName) {
       editName.disabled = false;
-      editName.value = meta.name;
+      editName.value = meta?.name ?? '';
     }
     if (editDescription) {
       editDescription.disabled = false;
-      editDescription.value = meta.description;
+      editDescription.value = meta?.description ?? '';
     }
     setFieldError(editError, '');
     retakeBaseline();
@@ -295,28 +395,38 @@ export function initCategoriesPage(): Cleanup {
   function renderList(): void {
     if (!list || isLoading) return;
     const query = filter?.value.trim().toLocaleLowerCase() ?? '';
-    const shown = query
-      ? categories.filter((record) => {
-          const meta = categoryMetaValue(record);
-          return [record.path, meta.name, meta.description]
-            .join('\n')
-            .toLocaleLowerCase()
-            .includes(query);
-        })
-      : categories;
-    visibleSelectablePaths = shown
-      .filter((record) => !deleteBlockedReason(record))
-      .map((record) => record.path);
-    pruneSelectedPaths(new Set(visibleSelectablePaths));
+    const recordsByPath = new Map(categories.map((record) => [record.path, record] as const));
+    const namesByPath = new Map(
+      categories.map((record) => [record.path, categoryMetaValue(record).name] as const),
+    );
+    const tree = contentAdmin.buildCategoryTree(
+      categories.map((record) => record.path),
+      namesByPath,
+    );
+    const displayedTree = query ? filterCategoryTree(tree, query, recordsByPath) : tree;
+    const matchedCount = query
+      ? categories.filter((record) => categoryMatchesQuery(record, query)).length
+      : categories.length;
+    const rows: Array<{
+      record: CategoryRecord;
+      depth: number;
+      hasChildren: boolean;
+      isExpanded: boolean;
+    }> = [];
+    appendCategoryRows(displayedTree, 0, query, recordsByPath, rows);
+    visibleSelectablePaths = isSelectionMode
+      ? rows.filter(({ record }) => !deleteBlockedReason(record)).map(({ record }) => record.path)
+      : [];
+    if (isSelectionMode) pruneSelectedPaths(new Set(visibleSelectablePaths));
 
     list.textContent = '';
+    syncSelectionModeUi();
     if (count) {
-      count.textContent =
-        shown.length === categories.length
-          ? `${categories.length} 个分类`
-          : `筛选命中 ${shown.length} / ${categories.length} 个`;
+      count.textContent = query
+        ? `筛选命中 ${matchedCount} / ${categories.length} 个`
+        : `${categories.length} 个分类`;
     }
-    if (shown.length === 0) {
+    if (matchedCount === 0) {
       const item = document.createElement('li');
       item.className = 'empty';
       item.textContent = loadFailed
@@ -329,66 +439,95 @@ export function initCategoriesPage(): Cleanup {
       return;
     }
 
-    for (const record of shown) {
+    for (const { record, depth, hasChildren, isExpanded } of rows) {
       const meta = categoryMetaValue(record);
-      const state = stateOf(record);
       const blockedReason = deleteBlockedReason(record);
       const row = document.createElement('li');
-      row.className = 'content-category-row';
+      row.className = `content-category-row${depth > 0 ? ' is-child' : ''}`;
+      row.classList.toggle('is-selection-mode', isSelectionMode);
+      row.classList.toggle(
+        'is-selected',
+        isSelectionMode && !blockedReason && selectedPaths.has(record.path),
+      );
+      row.style.setProperty('--category-depth', String(depth));
 
-      const selection = document.createElement('label');
-      selection.className = 'content-category-select';
-      selection.title = blockedReason || `选择 ${record.path} 以便批量删除`;
-      const checkbox = document.createElement('input');
-      checkbox.className = 'content-category-checkbox';
-      checkbox.type = 'checkbox';
-      checkbox.dataset.categorySelect = record.path;
-      checkbox.checked = !blockedReason && selectedPaths.has(record.path);
-      checkbox.disabled = Boolean(blockedReason) || adminStore.state.committing;
-      checkbox.setAttribute('aria-label', `选择分类 ${meta.name || categoryLabel(record.path)}`);
-      selection.appendChild(checkbox);
+      if (isSelectionMode) {
+        const selection = document.createElement('label');
+        selection.className = 'content-category-select';
+        selection.title = blockedReason || `选择 ${record.path} 以便批量删除`;
+        const checkbox = document.createElement('input');
+        checkbox.className = 'content-post-checkbox';
+        checkbox.type = 'checkbox';
+        checkbox.dataset.categorySelect = record.path;
+        checkbox.checked = !blockedReason && selectedPaths.has(record.path);
+        checkbox.disabled = Boolean(blockedReason) || adminStore.state.committing;
+        checkbox.setAttribute('data-no-dirty', '');
+        checkbox.setAttribute('aria-label', `选择分类 ${meta.name || categoryLabel(record.path)}`);
+        selection.appendChild(checkbox);
+        row.appendChild(selection);
+      }
 
       const main = document.createElement('div');
       main.className = 'content-category-main';
       const titleLine = document.createElement('div');
       titleLine.className = 'content-category-title-line';
+
+      if (hasChildren) {
+        const toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.className = `content-category-toggle${isExpanded ? ' is-expanded' : ''}`;
+        toggle.dataset.categoryToggle = record.path;
+        toggle.title = `${isExpanded ? '收起' : '展开'}分类 ${meta.name || categoryLabel(record.path)}`;
+        toggle.setAttribute('aria-expanded', String(isExpanded));
+        toggle.setAttribute(
+          'aria-label',
+          `${isExpanded ? '收起' : '展开'}分类 ${meta.name || categoryLabel(record.path)} 的子分类`,
+        );
+        titleLine.appendChild(toggle);
+      } else {
+        const placeholder = document.createElement('span');
+        placeholder.className = 'content-category-toggle-placeholder';
+        placeholder.setAttribute('aria-hidden', 'true');
+        titleLine.appendChild(placeholder);
+      }
+
       const name = document.createElement('strong');
       name.className = 'content-category-name';
       name.textContent = meta.name || categoryLabel(record.path);
       titleLine.appendChild(name);
-      const badge = document.createElement('span');
-      badge.className = state.className;
-      badge.textContent = state.text;
-      titleLine.appendChild(badge);
-      main.appendChild(titleLine);
 
       const path = document.createElement('span');
       path.className = 'content-category-path';
       path.textContent = record.path;
-      main.appendChild(path);
+      titleLine.appendChild(path);
 
-      if (meta.description) {
-        const description = document.createElement('p');
-        description.className = 'content-category-description';
-        description.textContent = meta.description;
-        main.appendChild(description);
-      }
-
-      const side = document.createElement('div');
-      side.className = 'content-category-side';
-      const total = document.createElement('span');
-      total.className = 'content-category-count content-category-count--total';
-      total.textContent = `${record.totalCount} 篇`;
-      side.appendChild(total);
-      if (record.directCount !== record.totalCount) {
-        const direct = document.createElement('span');
-        direct.className = 'content-category-count';
-        direct.textContent = `本级 ${record.directCount} 篇`;
-        side.appendChild(direct);
-      }
+      const addChildButton = document.createElement('button');
+      addChildButton.type = 'button';
+      addChildButton.className = 'content-category-add-child';
+      addChildButton.dataset.categoryAdd = record.path;
+      addChildButton.title = `在分类 ${meta.name || categoryLabel(record.path)} 下添加子分类`;
+      addChildButton.setAttribute(
+        'aria-label',
+        `在分类 ${meta.name || categoryLabel(record.path)} 下添加子分类`,
+      );
+      addChildButton.disabled = adminStore.state.committing;
+      addChildButton.textContent = '新建子分类';
+      titleLine.appendChild(addChildButton);
+      main.appendChild(titleLine);
 
       const actions = document.createElement('div');
       actions.className = 'content-category-actions';
+      const viewPostsLink = document.createElement('a');
+      viewPostsLink.className = 'btn btn--sm link-plain';
+      viewPostsLink.href = `/admin/posts/list/?category=${encodeURIComponent(record.path)}`;
+      viewPostsLink.textContent = '查看文章';
+      viewPostsLink.title = `查看文章管理里分类 ${meta.name || categoryLabel(record.path)} 的文章`;
+      viewPostsLink.setAttribute(
+        'aria-label',
+        `查看文章管理里分类 ${meta.name || categoryLabel(record.path)} 的文章`,
+      );
+      actions.appendChild(viewPostsLink);
+
       const editButton = document.createElement('button');
       editButton.type = 'button';
       editButton.className = 'btn btn--sm';
@@ -406,7 +545,9 @@ export function initCategoriesPage(): Cleanup {
       deleteButton.className = 'btn btn--sm btn--ghost content-danger-text';
       deleteButton.dataset.categoryDelete = record.path;
       deleteButton.disabled =
-        record.loadFailed || state.text === '已暂存删除' || adminStore.state.committing;
+        record.loadFailed ||
+        adminStore.changeOf(metaPathOf(record.path))?.content === null ||
+        adminStore.state.committing;
       deleteButton.textContent = '删除';
       deleteButton.setAttribute(
         'aria-label',
@@ -414,9 +555,7 @@ export function initCategoriesPage(): Cleanup {
       );
       actions.appendChild(deleteButton);
 
-      row.appendChild(selection);
       row.appendChild(main);
-      row.appendChild(side);
       row.appendChild(actions);
       list.appendChild(row);
     }
@@ -426,16 +565,22 @@ export function initCategoriesPage(): Cleanup {
   function refreshCategories(): void {
     rebuildCategories();
     renderList();
+    renderAddParentOptions();
     syncAddPathState();
   }
 
-  function openAddDialog(): void {
+  function openAddDialog(parentPath = ''): void {
     if (!addDialog) return;
     addForm?.reset();
+    renderAddParentOptions();
+    if (parentPath && categories.some((record) => record.path === parentPath) && addParent) {
+      addParent.value = parentPath;
+    }
     syncAddPathState();
     retakeBaseline();
     openDialog(addDialog);
-    addPath?.focus();
+    if (parentPath) addSlug?.focus();
+    else addParent?.focus();
   }
 
   function openEditDialog(path: string): void {
@@ -444,11 +589,7 @@ export function initCategoriesPage(): Cleanup {
 
     editingPath = path;
     const meta = categoryMetaValue(record);
-    const state = stateOf(record);
     if (editPath) editPath.textContent = metaPathOf(path);
-    if (editSummary) {
-      editSummary.textContent = `本级 ${record.directCount} 篇 · 含子分类 ${record.totalCount} 篇 · ${state.text}`;
-    }
     if (editName) editName.value = meta.name;
     if (editDescription) editDescription.value = meta.description;
 
@@ -548,10 +689,18 @@ export function initCategoriesPage(): Cleanup {
       toast('正在提交，暂时不能暂存新改动', 'error');
       return;
     }
-    const normalized = contentAdmin.normalizeCategoryPath(addPath?.value ?? '');
+    const parentPath = addParent?.value ?? '';
+    if (parentPath && !categories.some((record) => record.path === parentPath)) {
+      toast('上级分类已不存在，请重新选择', 'error');
+      renderAddParentOptions();
+      syncAddPathState();
+      return;
+    }
+
+    const normalized = normalizedAddPath();
     if (!normalized) {
       syncAddPathState();
-      toast('分类路径格式不正确', 'error');
+      toast('分类目录名格式不正确', 'error');
       return;
     }
     if (categories.some((record) => record.path === normalized)) {
@@ -574,6 +723,7 @@ export function initCategoriesPage(): Cleanup {
     }
 
     adminStore.stage(metaPath, content, original);
+    if (parentPath) expandedPaths.add(parentPath);
     closeDialog(addDialog);
     refreshCategories();
     retakeBaseline();
@@ -672,6 +822,20 @@ export function initCategoriesPage(): Cleanup {
   function onListClick(event: MouseEvent): void {
     const target = event.target;
     if (!(target instanceof HTMLElement)) return;
+    const toggleButton = target.closest<HTMLElement>('[data-category-toggle]');
+    if (toggleButton) {
+      const path = toggleButton.dataset.categoryToggle ?? '';
+      if (!path) return;
+      if (expandedPaths.has(path)) expandedPaths.delete(path);
+      else expandedPaths.add(path);
+      renderList();
+      return;
+    }
+    const addChildButton = target.closest<HTMLElement>('[data-category-add]');
+    if (addChildButton) {
+      openAddDialog(addChildButton.dataset.categoryAdd ?? '');
+      return;
+    }
     const editButton = target.closest<HTMLElement>('[data-category-edit]');
     if (editButton) {
       openEditDialog(editButton.dataset.categoryEdit ?? '');
@@ -707,6 +871,19 @@ export function initCategoriesPage(): Cleanup {
   function openBulkDeleteDialog(): void {
     if (selectedPaths.size === 0) return;
     openDeleteDialog([...selectedPaths]);
+  }
+
+  function toggleSelectionMode(): void {
+    isSelectionMode = !isSelectionMode;
+    selectedPaths.clear();
+    visibleSelectablePaths = [];
+    pendingDeletePaths = [];
+    closeDialog(deleteDialog);
+    renderList();
+  }
+
+  function onAddButtonClick(): void {
+    openAddDialog();
   }
 
   function onAddSubmit(event: SubmitEvent): void {
@@ -745,10 +922,13 @@ export function initCategoriesPage(): Cleanup {
   filter?.addEventListener('input', onFilterInput);
   list?.addEventListener('click', onListClick);
   list?.addEventListener('change', onListChange);
+  multiselect?.addEventListener('click', toggleSelectionMode);
   selectAll?.addEventListener('change', onSelectAllChange);
   bulkDelete?.addEventListener('click', openBulkDeleteDialog);
-  addButton?.addEventListener('click', openAddDialog);
-  addPath?.addEventListener('input', syncAddPathState);
+  addButton?.addEventListener('click', onAddButtonClick);
+  addParent?.addEventListener('change', syncAddPathState);
+  addSlug?.addEventListener('input', syncAddPathState);
+  addName?.addEventListener('input', syncAddPathState);
   addForm?.addEventListener('submit', onAddSubmit);
   addCancel?.addEventListener('click', closeAddDialog);
   addClose?.addEventListener('click', closeAddDialog);
@@ -770,10 +950,13 @@ export function initCategoriesPage(): Cleanup {
     filter?.removeEventListener('input', onFilterInput);
     list?.removeEventListener('click', onListClick);
     list?.removeEventListener('change', onListChange);
+    multiselect?.removeEventListener('click', toggleSelectionMode);
     selectAll?.removeEventListener('change', onSelectAllChange);
     bulkDelete?.removeEventListener('click', openBulkDeleteDialog);
-    addButton?.removeEventListener('click', openAddDialog);
-    addPath?.removeEventListener('input', syncAddPathState);
+    addButton?.removeEventListener('click', onAddButtonClick);
+    addParent?.removeEventListener('change', syncAddPathState);
+    addSlug?.removeEventListener('input', syncAddPathState);
+    addName?.removeEventListener('input', syncAddPathState);
     addForm?.removeEventListener('submit', onAddSubmit);
     addCancel?.removeEventListener('click', closeAddDialog);
     addClose?.removeEventListener('click', closeAddDialog);
@@ -798,6 +981,8 @@ export function initCategoriesPage(): Cleanup {
         remoteMetaSources = new Map();
         remoteMetaFailures = new Set();
         categories = [];
+        expandedPaths = new Set();
+        isSelectionMode = false;
         selectedPaths.clear();
         visibleSelectablePaths = [];
         hasLoaded = false;
@@ -857,6 +1042,7 @@ export function initCategoriesPage(): Cleanup {
     }),
   );
 
+  renderAddParentOptions();
   syncAddPathState();
   syncSelectionUi();
   return () => cleanups.forEach((fn) => fn());

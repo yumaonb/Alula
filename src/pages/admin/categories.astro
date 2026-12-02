@@ -25,16 +25,16 @@ import './_admin/css/content-admin.css';
     </div>
 
     <section class="card content-panel content-category-panel admin-needs-conn">
-      <div class="content-category-head">
-        <div class="content-category-heading">
+      <div class="content-panel-head content-posts-head">
+        <div class="content-posts-title-row">
           <h2 class="content-panel-title">分类目录</h2>
           <p class="content-panel-meta" id="admin-cats-count" aria-live="polite">
             加载中…
           </p>
         </div>
-        <div class="content-category-controls">
-          <label class="content-category-search">
-            <Icon is:inline name="mdi:magnify" class="content-category-search-icon" />
+        <div class="content-post-toolbar">
+          <label class="content-post-search">
+            <Icon is:inline name="mdi:magnify" class="content-post-search-icon" />
             <input
               class="input"
               id="admin-cats-filter"
@@ -45,62 +45,57 @@ import './_admin/css/content-admin.css';
               data-no-dirty
             />
           </label>
-          <div class="content-category-toolbar-actions">
+          <div class="content-post-toolbar-actions content-category-toolbar-actions">
+            <button class="btn" id="admin-cats-multiselect" type="button" aria-pressed="false">
+              <Icon is:inline name="mdi:checkbox-multiple-marked-outline" class="btn-icon" />
+              <span id="admin-cats-multiselect-label">多选</span>
+            </button>
             <button class="btn btn--primary" id="admin-cat-add" type="button">
               <Icon is:inline name="mdi:plus" class="btn-icon" />
               添加分类
             </button>
-            <button
-              class="btn content-category-bulk-delete"
-              id="admin-cats-bulk-delete"
-              type="button"
-              disabled
-            >
-              <Icon is:inline name="mdi:delete-outline" class="btn-icon" />
-              <span>删除所选</span>
-              <span
-                class="content-category-bulk-count"
-                id="admin-cats-selected-count"
-                aria-live="polite"
-              >
-                0
-              </span>
-            </button>
           </div>
         </div>
       </div>
-      <div class="content-category-table">
-        <div class="content-category-table-head">
-          <label class="content-category-select-all">
-            <input
-              class="content-category-checkbox"
-              id="admin-cats-select-all"
-              type="checkbox"
-              title="选择当前列表中可安全删除的分类"
-              aria-label="全选当前列表可安全删除的分类"
-              disabled
-            />
-            <span id="admin-cats-column-title">分类</span>
-          </label>
-          <span>文章</span>
-          <span>操作</span>
+      <div class="content-posts-bulk" id="admin-cats-bulk" hidden>
+        <label class="content-posts-select-all">
+          <input
+            class="content-post-checkbox"
+            id="admin-cats-select-all"
+            type="checkbox"
+            title="选择当前列表中可安全删除的分类"
+            aria-label="全选当前列表可安全删除的分类"
+            data-no-dirty
+            disabled
+          />
+          <span>全选当前</span>
+        </label>
+        <span class="content-posts-selected" id="admin-cats-selected-count" aria-live="polite">
+          已选 0 个
+        </span>
+        <div class="content-posts-bulk-actions">
+          <button
+            class="btn btn--sm content-danger-button"
+            id="admin-cats-bulk-delete"
+            type="button"
+            disabled
+          >
+            <Icon is:inline name="mdi:delete-outline" class="btn-icon" />
+            删除
+          </button>
         </div>
-        <ul
-          class="content-category-list"
-          id="admin-cats-list"
-          aria-labelledby="admin-cats-column-title"
-        >
-          <li class="admin-skeleton-row">
-            <span class="admin-skeleton-line"></span>
-          </li>
-          <li class="admin-skeleton-row">
-            <span class="admin-skeleton-line"></span>
-          </li>
-          <li class="admin-skeleton-row">
-            <span class="admin-skeleton-line"></span>
-          </li>
-        </ul>
       </div>
+      <ul class="content-category-list" id="admin-cats-list" aria-label="分类列表">
+        <li class="admin-skeleton-row">
+          <span class="admin-skeleton-line"></span>
+        </li>
+        <li class="admin-skeleton-row">
+          <span class="admin-skeleton-line"></span>
+        </li>
+        <li class="admin-skeleton-row">
+          <span class="admin-skeleton-line"></span>
+        </li>
+      </ul>
     </section>
 
     <dialog class="content-dialog" id="admin-cat-add-dialog" aria-labelledby="admin-cat-add-title">
@@ -122,16 +117,23 @@ import './_admin/css/content-admin.css';
         </header>
         <div class="content-dialog-body">
           <label class="field content-field--first">
-            <span class="field-label">分类路径</span>
+            <span class="field-label">上级分类</span>
+            <select class="input" id="admin-cat-add-parent">
+              <option value="">根目录</option>
+            </select>
+            <span class="field-hint">选择新分类所属的上级分类；只展示当前已有的分类。</span>
+          </label>
+          <label class="field">
+            <span class="field-label">分类目录名</span>
             <input
               class="input"
-              id="admin-cat-add-path"
+              id="admin-cat-add-slug"
               type="text"
-              placeholder="例如 devnotes/css"
+              placeholder="例如 css-grid"
               autocomplete="off"
             />
-            <span class="field-hint" id="admin-cat-add-path-hint">
-              每级仅支持小写字母、数字与连字符，层级之间用 / 分隔。
+            <span class="field-hint" id="admin-cat-add-slug-hint">
+              仅填写当前层级的目录名，支持小写字母、数字与连字符。
             </span>
           </label>
           <label class="field">
@@ -191,7 +193,6 @@ import './_admin/css/content-admin.css';
             <span class="content-path-label">路径</span>
             <span class="content-path-value" id="admin-cat-edit-path"></span>
           </div>
-          <p class="hint" id="admin-cat-edit-summary"></p>
           <label class="field">
             <span class="field-label">显示名</span>
             <input

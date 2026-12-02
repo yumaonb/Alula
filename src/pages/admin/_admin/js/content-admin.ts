@@ -212,6 +212,21 @@ function normalizeCategoryPath(value: string): string | null {
   return segments.join('/');
 }
 
+function categoryFilterFromSearch(search: string): string | null {
+  const category = new URLSearchParams(search).get('category');
+  return category ? normalizeCategoryPath(category) : null;
+}
+
+function buildCategoryPath(parentPath: string, directoryName: string): string | null {
+  const normalizedDirectory = normalizeCategoryPath(directoryName);
+  if (!normalizedDirectory || normalizedDirectory.includes('/')) return null;
+
+  const parentText = parentPath.trim().replace(/^\/+|\/+$/g, '');
+  const normalizedParent = parentText ? normalizeCategoryPath(parentText) : '';
+  if (normalizedParent === null) return null;
+  return normalizedParent ? `${normalizedParent}/${normalizedDirectory}` : normalizedDirectory;
+}
+
 function categoryPathOf(postPath: string): string {
   if (!postPath.startsWith(POSTS_PREFIX)) return '';
   const relativePath = postPath.slice(POSTS_PREFIX.length);
@@ -508,6 +523,8 @@ export const contentAdmin = {
   parseCategoryMeta,
   serializeCategoryMeta,
   normalizeCategoryPath,
+  categoryFilterFromSearch,
+  buildCategoryPath,
   categoryPathOf,
   fileStem,
   categoryPathsOf,
