@@ -1,5 +1,5 @@
 ---
-// categories.astro — 后台分类列表与新增、编辑、删除弹窗
+// categories.astro — 后台分类列表与新增、编辑、单条 / 批量删除弹窗
 // 用法：路由 /admin/categories/
 //
 // 列表不是读某个配置：分类从仓库 src/content/posts/ 下的目录推出来，
@@ -25,46 +25,88 @@ import './_admin/css/content-admin.css';
     </div>
 
     <section class="card content-panel content-category-panel admin-needs-conn">
-      <div class="content-list-head">
-        <div>
+      <div class="content-category-head">
+        <div class="content-category-heading">
           <h2 class="content-panel-title">分类目录</h2>
-          <p class="content-panel-meta" id="admin-cats-count">
+          <p class="content-panel-meta" id="admin-cats-count" aria-live="polite">
             加载中…
           </p>
         </div>
-        <div class="content-list-tools">
-          <input
-            class="input content-list-search"
-            id="admin-cats-filter"
-            type="search"
-            placeholder="搜索分类名称、路径或描述…"
-            autocomplete="off"
-            data-no-dirty
-          />
-          <button class="btn btn--primary" id="admin-cat-add" type="button">
-            <Icon is:inline name="mdi:plus" class="btn-icon" />
-            添加分类
-          </button>
+        <div class="content-category-controls">
+          <label class="content-category-search">
+            <Icon is:inline name="mdi:magnify" class="content-category-search-icon" />
+            <input
+              class="input"
+              id="admin-cats-filter"
+              type="search"
+              placeholder="搜索分类名称、路径或描述…"
+              aria-label="搜索分类"
+              autocomplete="off"
+              data-no-dirty
+            />
+          </label>
+          <div class="content-category-toolbar-actions">
+            <button class="btn btn--primary" id="admin-cat-add" type="button">
+              <Icon is:inline name="mdi:plus" class="btn-icon" />
+              添加分类
+            </button>
+            <button
+              class="btn content-category-bulk-delete"
+              id="admin-cats-bulk-delete"
+              type="button"
+              disabled
+            >
+              <Icon is:inline name="mdi:delete-outline" class="btn-icon" />
+              <span>删除所选</span>
+              <span
+                class="content-category-bulk-count"
+                id="admin-cats-selected-count"
+                aria-live="polite"
+              >
+                0
+              </span>
+            </button>
+          </div>
         </div>
       </div>
-      <ul class="content-category-list" id="admin-cats-list">
-        <li class="admin-skeleton-row">
-          <span class="admin-skeleton-line"></span>
-        </li>
-        <li class="admin-skeleton-row">
-          <span class="admin-skeleton-line"></span>
-        </li>
-        <li class="admin-skeleton-row">
-          <span class="admin-skeleton-line"></span>
-        </li>
-      </ul>
+      <div class="content-category-table">
+        <div class="content-category-table-head">
+          <label class="content-category-select-all">
+            <input
+              class="content-category-checkbox"
+              id="admin-cats-select-all"
+              type="checkbox"
+              title="选择当前列表中可安全删除的分类"
+              aria-label="全选当前列表可安全删除的分类"
+              disabled
+            />
+            <span id="admin-cats-column-title">分类</span>
+          </label>
+          <span>文章</span>
+          <span>操作</span>
+        </div>
+        <ul
+          class="content-category-list"
+          id="admin-cats-list"
+          aria-labelledby="admin-cats-column-title"
+        >
+          <li class="admin-skeleton-row">
+            <span class="admin-skeleton-line"></span>
+          </li>
+          <li class="admin-skeleton-row">
+            <span class="admin-skeleton-line"></span>
+          </li>
+          <li class="admin-skeleton-row">
+            <span class="admin-skeleton-line"></span>
+          </li>
+        </ul>
+      </div>
     </section>
 
     <dialog class="content-dialog" id="admin-cat-add-dialog" aria-labelledby="admin-cat-add-title">
       <form class="content-dialog-card" id="admin-cat-add-form">
         <header class="content-dialog-head">
           <div>
-            <p class="content-dialog-kicker">分类管理</p>
             <h2 class="content-dialog-title" id="admin-cat-add-title">
               添加分类
             </h2>
@@ -131,7 +173,6 @@ import './_admin/css/content-admin.css';
       <form class="content-dialog-card" id="admin-cat-edit-form">
         <header class="content-dialog-head">
           <div>
-            <p class="content-dialog-kicker">分类信息</p>
             <h2 class="content-dialog-title" id="admin-cat-edit-title">
               编辑分类
             </h2>
@@ -191,17 +232,16 @@ import './_admin/css/content-admin.css';
       <div class="content-dialog-card">
         <header class="content-dialog-head">
           <div>
-            <p class="content-dialog-kicker">删除分类</p>
             <h2 class="content-dialog-title" id="admin-cat-delete-title">
               确认删除
             </h2>
           </div>
         </header>
         <div class="content-dialog-body">
-          <p class="content-delete-message">
-            将删除分类 <strong id="admin-cat-delete-name"></strong> 的元数据文件：
+          <p class="content-delete-message" id="admin-cat-delete-summary">
+            将删除以下分类的元数据文件：
           </p>
-          <span class="content-path-value" id="admin-cat-delete-path"></span>
+          <ul class="content-delete-list" id="admin-cat-delete-list"></ul>
           <p class="hint" id="admin-cat-delete-hint">
             分类目录本身会在提交后随空目录消失；已有文章或子分类时不能删除。
           </p>

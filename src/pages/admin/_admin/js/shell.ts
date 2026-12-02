@@ -208,12 +208,20 @@ function setDrawer(open: boolean): void {
  * 之后切页不再自动把它弹开——否则用户收起来、一切页又自己张开，像是不听话。
  * 用 dataset 而不是 JS 变量存，是因为侧栏在 #swup 之外、切页不重建，
  * 标记挂在 DOM 上天然能跨页保留。
+ * 同一侧栏一次只留一个展开组：任一展开调用都先收起其他组，
+ * 用户点击和切页自动展开都遵守同一规则。
  *
  * 飞行由同目录 expand-collapse.ts（前台 util 版的独立拷贝）驱动（CSS 只留端点）：
  * 展开/收起窗口与刚体同曲线同长；首屏的自动展开赶在 motion 就绪之前，直接落位不播动画。
  */
 export function setAccordion(group: Element, open: boolean, byUser = false): void {
   if (byUser) group.setAttribute('data-nav-user-touched', '');
+  if (open) {
+    const scope = group.closest('.admin-nav-list') ?? document;
+    for (const other of scope.querySelectorAll('[data-nav-accordion]')) {
+      if (other !== group && other.classList.contains('is-open')) setAccordion(other, false);
+    }
+  }
   const wasOpen = group.classList.contains('is-open');
   measureNavSub(group);
   group.querySelector('[data-nav-toggle]')?.setAttribute('aria-expanded', String(open));

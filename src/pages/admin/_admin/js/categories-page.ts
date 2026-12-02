@@ -1,4 +1,4 @@
-// categories-page.ts — 后台分类列表与新增、编辑、删除弹窗
+// categories-page.ts — 后台分类列表与新增、编辑、单条 / 批量删除弹窗
 // 用法：由 pages.ts 按 data-admin-page="categories" 分发：initCategoriesPage()
 
 import { contentAdmin } from './content-admin';
@@ -71,6 +71,9 @@ export function initCategoriesPage(): Cleanup {
   const list = byId<HTMLUListElement>('admin-cats-list');
   const filter = byId<HTMLInputElement>('admin-cats-filter');
   const count = byId<HTMLElement>('admin-cats-count');
+  const selectAll = byId<HTMLInputElement>('admin-cats-select-all');
+  const selectedCount = byId<HTMLElement>('admin-cats-selected-count');
+  const bulkDelete = byId<HTMLButtonElement>('admin-cats-bulk-delete');
 
   const addButton = byId<HTMLButtonElement>('admin-cat-add');
   const addDialog = byId<HTMLDialogElement>('admin-cat-add-dialog');
@@ -94,8 +97,8 @@ export function initCategoriesPage(): Cleanup {
   const editClose = byId<HTMLButtonElement>('admin-cat-edit-close');
 
   const deleteDialog = byId<HTMLDialogElement>('admin-cat-delete-dialog');
-  const deleteName = byId<HTMLElement>('admin-cat-delete-name');
-  const deletePath = byId<HTMLElement>('admin-cat-delete-path');
+  const deleteSummary = byId<HTMLElement>('admin-cat-delete-summary');
+  const deleteList = byId<HTMLUListElement>('admin-cat-delete-list');
   const deleteHint = byId<HTMLElement>('admin-cat-delete-hint');
   const deleteConfirm = byId<HTMLButtonElement>('admin-cat-delete-confirm');
   const deleteCancel = byId<HTMLButtonElement>('admin-cat-delete-cancel');
@@ -105,8 +108,10 @@ export function initCategoriesPage(): Cleanup {
   let remoteMetaSources = new Map<string, string | null>();
   let remoteMetaFailures = new Set<string>();
   let categories: CategoryRecord[] = [];
+  let selectedPaths = new Set<string>();
+  let pendingDeletePaths: string[] = [];
+  let visibleSelectablePaths: string[] = [];
   let editingPath = '';
-  let deletingPath = '';
   let isLoading = false;
   let loadFailed = false;
   let hasLoaded = false;
@@ -188,6 +193,54 @@ export function initCategoriesPage(): Cleanup {
     return { text: '待配置', className: 'badge is-dirty' };
   }
 
+  function pruneSelectedPaths(visiblePaths: Set<string>): void {
+    for (const path of selectedPaths) {
+      if (!visiblePaths.has(path)) selectedPaths.delete(path);
+    }
+  }
+
+  function syncSelectionUi(): void {
+    for (const checkbox of list?.querySelectorAll<HTMLInputElement>('[data-category-select]') ??
+      []) {
+      const path = checkbox.dataset.categorySelect;
+      const record = path ? categories.find((item) => item.path === path) : null;
+      const blockedReason = record ? deleteBlockedReason(record) : '分类记录不存在。';
+      const isBlocked = !path || !record || Boolean(blockedReason) || adminStore.state.committing;
+      checkbox.checked = !isBlocked && selectedPaths.has(path);
+      checkbox.disabled = isBlocked;
+      checkbox.title = blockedReason || `选择 ${record ? record.path : '此分类'}`;
+      checkbox.setAttribute(
+        'aria-label',
+        `选择分类 ${record ? `${categoryMetaValue(record).name || categoryLabel(record.path)}，路径 ${record.path}` : '此分类'}`,
+      );
+      checkbox
+        .closest<HTMLElement>('.content-category-row')
+        ?.classList.toggle('is-selected', checkbox.checked);
+    }
+
+    if (selectAll) {
+      selectAll.checked =
+        visibleSelectablePaths.length > 0 && selectedPaths.size === visibleSelectablePaths.length;
+      selectAll.indeterminate =
+        selectedPaths.size > 0 && selectedPaths.size < visibleSelectablePaths.length;
+      selectAll.disabled = visibleSelectablePaths.length === 0 || adminStore.state.committing;
+      selectAll.title =
+        visibleSelectablePaths.length === 0
+          ? '当前列表没有可安全删除的分类'
+          : '选择当前列表中可安全删除的分类';
+    }
+    if (selectedCount) selectedCount.textContent = String(selectedPaths.size);
+    if (bulkDelete) {
+      bulkDelete.disabled = selectedPaths.size === 0 || adminStore.state.committing;
+      bulkDelete.setAttribute(
+        'aria-label',
+        selectedPaths.size > 0
+          ? `删除所选的 ${selectedPaths.size} 个分类`
+          : '删除所选，尚未选择分类',
+      );
+    }
+  }
+
   function syncAddPathState(): void {
     if (!addPath || !addPathHint) return;
     const value = addPath.value.trim();
@@ -251,6 +304,10 @@ export function initCategoriesPage(): Cleanup {
             .includes(query);
         })
       : categories;
+    visibleSelectablePaths = shown
+      .filter((record) => !deleteBlockedReason(record))
+      .map((record) => record.path);
+    pruneSelectedPaths(new Set(visibleSelectablePaths));
 
     list.textContent = '';
     if (count) {
@@ -268,14 +325,28 @@ export function initCategoriesPage(): Cleanup {
           ? '还没有任何分类'
           : '没有匹配的分类';
       list.appendChild(item);
+      syncSelectionUi();
       return;
     }
 
     for (const record of shown) {
       const meta = categoryMetaValue(record);
       const state = stateOf(record);
+      const blockedReason = deleteBlockedReason(record);
       const row = document.createElement('li');
       row.className = 'content-category-row';
+
+      const selection = document.createElement('label');
+      selection.className = 'content-category-select';
+      selection.title = blockedReason || `选择 ${record.path} 以便批量删除`;
+      const checkbox = document.createElement('input');
+      checkbox.className = 'content-category-checkbox';
+      checkbox.type = 'checkbox';
+      checkbox.dataset.categorySelect = record.path;
+      checkbox.checked = !blockedReason && selectedPaths.has(record.path);
+      checkbox.disabled = Boolean(blockedReason) || adminStore.state.committing;
+      checkbox.setAttribute('aria-label', `选择分类 ${meta.name || categoryLabel(record.path)}`);
+      selection.appendChild(checkbox);
 
       const main = document.createElement('div');
       main.className = 'content-category-main';
@@ -306,8 +377,8 @@ export function initCategoriesPage(): Cleanup {
       const side = document.createElement('div');
       side.className = 'content-category-side';
       const total = document.createElement('span');
-      total.className = 'content-category-count';
-      total.textContent = `${record.totalCount} 篇文章`;
+      total.className = 'content-category-count content-category-count--total';
+      total.textContent = `${record.totalCount} 篇`;
       side.appendChild(total);
       if (record.directCount !== record.totalCount) {
         const direct = document.createElement('span');
@@ -317,13 +388,17 @@ export function initCategoriesPage(): Cleanup {
       }
 
       const actions = document.createElement('div');
-      actions.className = 'content-row-actions';
+      actions.className = 'content-category-actions';
       const editButton = document.createElement('button');
       editButton.type = 'button';
       editButton.className = 'btn btn--sm';
       editButton.dataset.categoryEdit = record.path;
       editButton.disabled = record.loadFailed || adminStore.state.committing;
       editButton.textContent = '编辑';
+      editButton.setAttribute(
+        'aria-label',
+        `编辑分类 ${meta.name || categoryLabel(record.path)}，路径 ${record.path}`,
+      );
       actions.appendChild(editButton);
 
       const deleteButton = document.createElement('button');
@@ -333,13 +408,19 @@ export function initCategoriesPage(): Cleanup {
       deleteButton.disabled =
         record.loadFailed || state.text === '已暂存删除' || adminStore.state.committing;
       deleteButton.textContent = '删除';
+      deleteButton.setAttribute(
+        'aria-label',
+        `删除分类 ${meta.name || categoryLabel(record.path)}，路径 ${record.path}`,
+      );
       actions.appendChild(deleteButton);
-      side.appendChild(actions);
 
+      row.appendChild(selection);
       row.appendChild(main);
       row.appendChild(side);
+      row.appendChild(actions);
       list.appendChild(row);
     }
+    syncSelectionUi();
   }
 
   function refreshCategories(): void {
@@ -400,22 +481,65 @@ export function initCategoriesPage(): Cleanup {
     return '';
   }
 
-  function openDeleteDialog(path: string): void {
-    const record = categories.find((item) => item.path === path);
-    if (!record || !deleteDialog) return;
-    deletingPath = path;
-    const meta = categoryMetaValue(record);
-    if (deleteName) deleteName.textContent = meta.name || categoryLabel(path);
-    if (deletePath) deletePath.textContent = metaPathOf(path);
+  function collectDeleteBlockedReasons(paths: string[]): string[] {
+    const reasons: string[] = [];
+    for (const path of paths) {
+      const record = categories.find((item) => item.path === path);
+      if (!record) {
+        reasons.push(`分类 ${path} 已不存在，请刷新后重试。`);
+        continue;
+      }
+      const blockedReason = deleteBlockedReason(record);
+      if (blockedReason) reasons.push(`分类 ${path}：${blockedReason}`);
+    }
+    return reasons;
+  }
 
-    const blockedReason = deleteBlockedReason(record);
+  function renderDeleteList(records: CategoryRecord[]): void {
+    if (!deleteList) return;
+    deleteList.textContent = '';
+    for (const record of records) {
+      const meta = categoryMetaValue(record);
+      const item = document.createElement('li');
+      const name = document.createElement('strong');
+      name.textContent = meta.name || categoryLabel(record.path);
+      const path = document.createElement('span');
+      path.textContent = metaPathOf(record.path);
+      item.appendChild(name);
+      item.appendChild(path);
+      deleteList.appendChild(item);
+    }
+  }
+
+  function openDeleteDialog(paths: string[]): void {
+    if (!deleteDialog) return;
+    const uniquePaths = [...new Set(paths.filter(Boolean))];
+    if (uniquePaths.length === 0) {
+      toast('没有可删除的分类记录', 'error');
+      return;
+    }
+    pendingDeletePaths = uniquePaths;
+    const records = categories.filter((record) => uniquePaths.includes(record.path));
+    renderDeleteList(records);
+    if (deleteSummary) {
+      deleteSummary.textContent =
+        uniquePaths.length > 1
+          ? `将删除以下 ${uniquePaths.length} 个分类的元数据文件：`
+          : '将删除以下分类的元数据文件：';
+    }
+
+    const blockedReasons = collectDeleteBlockedReasons(uniquePaths);
     if (deleteHint) {
       deleteHint.textContent =
-        blockedReason ||
+        blockedReasons.join(' ') ||
         '确认后会暂存删除 index.json；分类目录会在提交且没有文章、子分类时随之消失。';
-      deleteHint.classList.toggle('is-invalid', Boolean(blockedReason));
+      deleteHint.classList.toggle('is-invalid', blockedReasons.length > 0);
     }
-    if (deleteConfirm) deleteConfirm.disabled = Boolean(blockedReason);
+    if (deleteConfirm) {
+      deleteConfirm.disabled = blockedReasons.length > 0 || adminStore.state.committing;
+      deleteConfirm.textContent =
+        uniquePaths.length > 1 ? `暂存删除（${uniquePaths.length}）` : '暂存删除';
+    }
     openDialog(deleteDialog);
   }
 
@@ -500,14 +624,18 @@ export function initCategoriesPage(): Cleanup {
   }
 
   function confirmDelete(): void {
-    const record = categories.find((item) => item.path === deletingPath);
-    if (!record) {
+    if (pendingDeletePaths.length === 0) {
       toast('分类记录不存在，请刷新后重试', 'error');
       return;
     }
-    const blockedReason = deleteBlockedReason(record);
-    if (blockedReason) {
-      toast(blockedReason, 'error');
+    const blockedReasons = collectDeleteBlockedReasons(pendingDeletePaths);
+    if (blockedReasons.length > 0) {
+      toast(blockedReasons[0], 'error');
+      if (deleteHint) {
+        deleteHint.textContent = blockedReasons.join(' ');
+        deleteHint.classList.add('is-invalid');
+      }
+      if (deleteConfirm) deleteConfirm.disabled = true;
       return;
     }
     if (adminStore.state.committing) {
@@ -515,18 +643,30 @@ export function initCategoriesPage(): Cleanup {
       return;
     }
 
-    const metaPath = metaPathOf(record.path);
-    const staged = adminStore.changeOf(metaPath);
-    if (record.original === null && staged?.content !== null) {
-      adminStore.unstage(metaPath);
-      toast('新增分类暂存已取消');
-    } else {
-      adminStore.stage(metaPath, null, record.original);
-      toast('分类元数据已暂存删除');
+    const records = categories.filter((record) => pendingDeletePaths.includes(record.path));
+    let stagedDeleteCount = 0;
+    let unstagedAddCount = 0;
+    for (const record of records) {
+      const metaPath = metaPathOf(record.path);
+      const staged = adminStore.changeOf(metaPath);
+      if (record.original === null && staged?.content !== null) {
+        adminStore.unstage(metaPath);
+        unstagedAddCount++;
+      } else {
+        adminStore.stage(metaPath, null, record.original);
+        stagedDeleteCount++;
+      }
     }
+
+    selectedPaths.clear();
     closeDialog(deleteDialog);
+    pendingDeletePaths = [];
     refreshCategories();
     retakeBaseline();
+    const messages: string[] = [];
+    if (stagedDeleteCount > 0) messages.push(`已暂存删除 ${stagedDeleteCount} 个分类`);
+    if (unstagedAddCount > 0) messages.push(`已取消 ${unstagedAddCount} 个新增分类暂存`);
+    toast(messages.join('；'));
   }
 
   function onListClick(event: MouseEvent): void {
@@ -538,7 +678,35 @@ export function initCategoriesPage(): Cleanup {
       return;
     }
     const deleteButton = target.closest<HTMLElement>('[data-category-delete]');
-    if (deleteButton) openDeleteDialog(deleteButton.dataset.categoryDelete ?? '');
+    if (deleteButton) openDeleteDialog([deleteButton.dataset.categoryDelete ?? '']);
+  }
+
+  function onListChange(event: Event): void {
+    const target = event.target;
+    if (!(target instanceof HTMLInputElement) || !target.matches('[data-category-select]')) return;
+    const path = target.dataset.categorySelect;
+    if (!path) return;
+    if (target.checked) selectedPaths.add(path);
+    else selectedPaths.delete(path);
+    syncSelectionUi();
+  }
+
+  function onSelectAllChange(): void {
+    if (!selectAll) return;
+    for (const path of visibleSelectablePaths) {
+      if (selectAll.checked) selectedPaths.add(path);
+      else selectedPaths.delete(path);
+    }
+    syncSelectionUi();
+  }
+
+  function onFilterInput(): void {
+    renderList();
+  }
+
+  function openBulkDeleteDialog(): void {
+    if (selectedPaths.size === 0) return;
+    openDeleteDialog([...selectedPaths]);
   }
 
   function onAddSubmit(event: SubmitEvent): void {
@@ -570,12 +738,15 @@ export function initCategoriesPage(): Cleanup {
   }
 
   function resetDeleteDialog(): void {
-    deletingPath = '';
+    pendingDeletePaths = [];
     retakeBaseline();
   }
 
-  filter?.addEventListener('input', renderList);
+  filter?.addEventListener('input', onFilterInput);
   list?.addEventListener('click', onListClick);
+  list?.addEventListener('change', onListChange);
+  selectAll?.addEventListener('change', onSelectAllChange);
+  bulkDelete?.addEventListener('click', openBulkDeleteDialog);
   addButton?.addEventListener('click', openAddDialog);
   addPath?.addEventListener('input', syncAddPathState);
   addForm?.addEventListener('submit', onAddSubmit);
@@ -596,8 +767,11 @@ export function initCategoriesPage(): Cleanup {
   deleteDialog?.addEventListener('click', closeOnBackdrop);
 
   cleanups.push(() => {
-    filter?.removeEventListener('input', renderList);
+    filter?.removeEventListener('input', onFilterInput);
     list?.removeEventListener('click', onListClick);
+    list?.removeEventListener('change', onListChange);
+    selectAll?.removeEventListener('change', onSelectAllChange);
+    bulkDelete?.removeEventListener('click', openBulkDeleteDialog);
     addButton?.removeEventListener('click', openAddDialog);
     addPath?.removeEventListener('input', syncAddPathState);
     addForm?.removeEventListener('submit', onAddSubmit);
@@ -624,6 +798,8 @@ export function initCategoriesPage(): Cleanup {
         remoteMetaSources = new Map();
         remoteMetaFailures = new Set();
         categories = [];
+        selectedPaths.clear();
+        visibleSelectablePaths = [];
         hasLoaded = false;
         renderList();
         return;
@@ -636,7 +812,10 @@ export function initCategoriesPage(): Cleanup {
     whenConnected(async () => {
       isLoading = true;
       loadFailed = false;
+      selectedPaths.clear();
+      visibleSelectablePaths = [];
       if (list) renderListSkeleton(list);
+      syncSelectionUi();
       try {
         const branch = adminStore.state.config.branch;
         const [filesResult, metaResult] = await Promise.all([
@@ -679,5 +858,6 @@ export function initCategoriesPage(): Cleanup {
   );
 
   syncAddPathState();
+  syncSelectionUi();
   return () => cleanups.forEach((fn) => fn());
 }

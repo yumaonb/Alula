@@ -406,10 +406,7 @@
  * 直角本身在满屏圆角里不突兀：顶满之后直角边直接落在侧栏边缘上，
  * 读起来是整栏的分隔，不是一块孤立的方块。
  *
- * --nav-pad / --nav-indent 是这一行的水平档位：
- * 未选中停在 --nav-pad，选中换成 --nav-indent（让开一点点），
- * 整行内容（图标 + 文字）随之右移，从左侧那条竖线上「避开」。
- * 竖线本身贴在 left:0，不参与布局，所以让位只是观感上的避让。 */
+ * --nav-pad 是所有一级行共用的水平起点；选中态只点亮竖线，不改变内容位置。 */
 .admin-nav-link {
   position: relative;
   display: flex;
@@ -424,12 +421,8 @@
   font-size: 0.88rem;
   font-weight: 500;
   color: var(--nav-ink);
-  /* 位移用 padding 而不是 transform：transform 会新建层叠上下文，
-   * 也会改变 ::before 的定位基准；改 padding 只动内容，整行宽度不变。 */
-  /* 选中位移（padding-left）是点击触发的动效，走自己的时长；
-   * 悬停 / 聚焦提亮（background / color）统一走 --t-hover */
+  /* 悬停 / 聚焦与选中提亮共用 --t-hover */
   transition:
-    padding-left 0.24s cubic-bezier(0.32, 0.72, 0, 1),
     background var(--t-hover),
     color var(--t-hover);
 }
@@ -466,8 +459,6 @@
 .admin-nav-link.is-active:hover,
 .admin-nav-link.is-active:focus-visible {
   color: var(--blue);
-  /* 整行内容右移，让开左侧竖线 */
-  padding-left: var(--nav-indent);
 }
 
 .admin-nav-link.is-active::before {
@@ -590,9 +581,8 @@
   font-weight: 400;
   color: var(--nav-ink-muted);
   background: transparent;
-  /* 与一级项同规则：位移走自己的时长，悬停 / 聚焦提亮走 --t-hover */
+  /* 与一级项同规则：悬停 / 聚焦与选中提亮走 --t-hover */
   transition:
-    padding-left 0.24s cubic-bezier(0.32, 0.72, 0, 1),
     background var(--t-hover),
     color var(--t-hover);
 }
@@ -605,13 +595,11 @@
 }
 
 /* 当前子项：主色蓝字 + 左侧竖线（::before 与一级项共用同一套），同样不铺底，
- * 所以鼠标移开后它仍然清楚地标着当前位置。位移量与一级项一致，
- * 对齐关系不变（两边同时 +6px）。 */
+ * 所以鼠标移开后它仍然清楚地标着当前位置，内容位置保持不变。 */
 .admin-nav-child.is-active,
 .admin-nav-child.is-active:hover,
 .admin-nav-child.is-active:focus-visible {
   color: var(--blue);
-  padding-left: calc(var(--nav-indent) + 31px);
 }
 
 /* 图标与文字只做颜色过渡，不做位移：悬停时整条一起提亮。
