@@ -72,89 +72,169 @@ import '../_admin/css/content-admin.css';
       </div>
 
       <div class="content-editor-content">
-        <div class="content-path-bar">
-          <span class="content-path-label">文章路径</span>
-          <span class="content-path-value" id="admin-editor-path-display">
-            尚未命名
-          </span>
-        </div>
-
-        <div class="content-new-path" id="admin-editor-new-fields">
-          <label class="field content-new-path-field">
-            <span class="field-label">分类路径</span>
+        <div class="content-editor-main">
+          <label class="field content-editor-title-field">
+            <span class="field-label">文章标题</span>
             <input
-              class="input"
-              id="admin-editor-category"
+              class="input content-editor-title-input"
+              id="admin-editor-title"
               type="text"
-              placeholder="留空表示根目录，例如 devnotes/css"
+              placeholder="输入文章标题"
               autocomplete="off"
             />
           </label>
-          <label class="field content-new-path-field">
-            <span class="field-label">文件名</span>
-            <input
-              class="input"
-              id="admin-editor-filename"
-              type="text"
-              placeholder="例如 grid-layout"
-              autocomplete="off"
-            />
-          </label>
-          <p class="field-hint" id="admin-editor-path-hint">
-            路径每级仅支持小写字母、数字与连字符；文件名末尾会自动补 .md。
-          </p>
-        </div>
 
-        <div class="content-editor-section">
-          <div class="content-editor-section-head">
-            <h3 class="content-editor-section-title">源信息</h3>
-            <p class="content-editor-section-note">这些字段会写入文章的 frontmatter</p>
-          </div>
-          <div class="content-meta-grid">
-            <label class="field content-field--wide">
-              <span class="field-label">标题</span>
-              <input
-                class="input"
-                id="admin-editor-title"
-                type="text"
-                placeholder="文章标题"
-                autocomplete="off"
-              />
-            </label>
-            <label class="field">
-              <span class="field-label">日期</span>
-              <input class="input" id="admin-editor-date" type="date" />
-            </label>
-            <label class="field">
-              <span class="field-label">封面图片</span>
-              <input
-                class="input"
-                id="admin-editor-image"
-                type="text"
-                placeholder="./images/cover.webp"
-                autocomplete="off"
-              />
-            </label>
-            <label class="field content-field--wide">
-              <span class="field-label">描述</span>
+          <div class="content-editor-section content-body-section">
+            <div class="content-editor-section-head">
+              <h3 class="content-editor-section-title">正文</h3>
+              <p class="content-editor-section-note">Markdown</p>
+            </div>
+
+            <div
+              class="content-editor-panel"
+              id="admin-editor-source-panel"
+              role="tabpanel"
+              aria-labelledby="admin-editor-mode-edit"
+            >
               <textarea
-                class="input content-textarea"
-                id="admin-editor-description"
-                rows="3"
-                placeholder="用于列表摘要、搜索与分享卡片"
+                class="content-editor-body"
+                id="admin-editor-body"
+                spellcheck="false"
+                placeholder="从这里开始写 Markdown…"
               ></textarea>
-            </label>
-            <label class="field content-field--wide">
-              <span class="field-label">标签</span>
-              <input
-                class="input"
-                id="admin-editor-tags"
-                type="text"
-                placeholder="多个标签用逗号分隔，例如 前端, CSS"
-                autocomplete="off"
-              />
-            </label>
-            <div class="content-toggle-group content-field--wide">
+            </div>
+
+            <div
+              class="content-editor-panel content-preview-panel is-hidden"
+              id="admin-editor-preview-panel"
+              role="tabpanel"
+              aria-labelledby="admin-editor-mode-preview"
+            >
+              <article class="content-preview-article">
+                <header class="content-preview-header">
+                  <h1 class="content-preview-title" id="admin-editor-preview-title">
+                    文章标题
+                  </h1>
+                  <div class="content-preview-meta" id="admin-editor-preview-meta"></div>
+                  <p class="content-preview-description" id="admin-editor-preview-description"></p>
+                </header>
+                <div class="content-preview-body" id="admin-editor-preview-body"></div>
+              </article>
+            </div>
+          </div>
+        </div>
+
+        <aside class="content-editor-settings" aria-labelledby="admin-editor-settings-heading">
+          <div class="content-editor-settings-head">
+            <div>
+              <h2 class="content-panel-title" id="admin-editor-settings-heading">
+                发布设置
+              </h2>
+              <p class="content-panel-meta">路径、文章信息与列表可见性</p>
+            </div>
+          </div>
+
+          <p class="field-error is-hidden" id="admin-editor-error"></p>
+
+          <footer class="content-editor-actions">
+            <button class="btn" id="admin-editor-delete" type="button" disabled>
+              <Icon is:inline name="mdi:delete-outline" class="btn-icon" />
+              暂存删除
+            </button>
+            <button class="btn btn--primary" id="admin-editor-save" type="button" disabled>
+              <Icon is:inline name="mdi:content-save-outline" class="btn-icon" />
+              暂存文章
+            </button>
+          </footer>
+
+          <div class="content-editor-section content-editor-path-section">
+            <div class="content-editor-section-head">
+              <h3 class="content-editor-section-title">发布位置</h3>
+              <p class="content-editor-section-note">文章文件路径</p>
+            </div>
+
+            <div class="content-path-bar">
+              <span class="content-path-label">文章路径</span>
+              <span class="content-path-value" id="admin-editor-path-display">
+                尚未命名
+              </span>
+            </div>
+
+            <div class="content-new-path" id="admin-editor-new-fields">
+              <label class="field content-new-path-field">
+                <span class="field-label">分类路径</span>
+                <input
+                  class="input"
+                  id="admin-editor-category"
+                  type="text"
+                  placeholder="留空表示根目录，例如 devnotes/css"
+                  autocomplete="off"
+                />
+              </label>
+              <label class="field content-new-path-field">
+                <span class="field-label">文件名</span>
+                <input
+                  class="input"
+                  id="admin-editor-filename"
+                  type="text"
+                  placeholder="例如 grid-layout"
+                  autocomplete="off"
+                />
+              </label>
+              <p class="field-hint" id="admin-editor-path-hint">
+                路径每级仅支持小写字母、数字与连字符；文件名末尾会自动补 .md。
+              </p>
+            </div>
+          </div>
+
+          <div class="content-editor-section">
+            <div class="content-editor-section-head">
+              <h3 class="content-editor-section-title">文章信息</h3>
+              <p class="content-editor-section-note">frontmatter</p>
+            </div>
+            <div class="content-meta-grid">
+              <label class="field">
+                <span class="field-label">日期</span>
+                <input class="input" id="admin-editor-date" type="date" />
+              </label>
+              <label class="field">
+                <span class="field-label">封面图片</span>
+                <input
+                  class="input"
+                  id="admin-editor-image"
+                  type="text"
+                  placeholder="./images/cover.webp"
+                  autocomplete="off"
+                />
+              </label>
+              <label class="field">
+                <span class="field-label">描述</span>
+                <textarea
+                  class="input content-textarea"
+                  id="admin-editor-description"
+                  rows="3"
+                  placeholder="用于列表摘要、搜索与分享卡片"
+                ></textarea>
+              </label>
+              <label class="field">
+                <span class="field-label">标签</span>
+                <input
+                  class="input"
+                  id="admin-editor-tags"
+                  type="text"
+                  placeholder="多个标签用逗号分隔"
+                  autocomplete="off"
+                />
+              </label>
+            </div>
+          </div>
+
+          <div class="content-editor-section">
+            <div class="content-editor-section-head">
+              <h3 class="content-editor-section-title">列表状态</h3>
+              <p class="content-editor-section-note">影响公开列表与订阅源</p>
+            </div>
+            <div class="content-toggle-group">
               <label class="content-toggle">
                 <span class="content-toggle-copy">
                   <span class="field-label">置顶</span>
@@ -171,59 +251,7 @@ import '../_admin/css/content-admin.css';
               </label>
             </div>
           </div>
-        </div>
-
-        <div class="content-editor-section content-body-section">
-          <div class="content-editor-section-head">
-            <h3 class="content-editor-section-title">正文</h3>
-            <p class="content-editor-section-note">Markdown</p>
-          </div>
-
-          <div
-            class="content-editor-panel"
-            id="admin-editor-source-panel"
-            role="tabpanel"
-            aria-labelledby="admin-editor-mode-edit"
-          >
-            <textarea
-              class="content-editor-body"
-              id="admin-editor-body"
-              spellcheck="false"
-              placeholder="从这里开始写 Markdown…"
-            ></textarea>
-          </div>
-
-          <div
-            class="content-editor-panel content-preview-panel is-hidden"
-            id="admin-editor-preview-panel"
-            role="tabpanel"
-            aria-labelledby="admin-editor-mode-preview"
-          >
-            <article class="content-preview-article">
-              <header class="content-preview-header">
-                <h1 class="content-preview-title" id="admin-editor-preview-title">
-                  文章标题
-                </h1>
-                <div class="content-preview-meta" id="admin-editor-preview-meta"></div>
-                <p class="content-preview-description" id="admin-editor-preview-description"></p>
-              </header>
-              <div class="content-preview-body" id="admin-editor-preview-body"></div>
-            </article>
-          </div>
-        </div>
-
-        <p class="field-error is-hidden" id="admin-editor-error"></p>
-
-        <footer class="content-editor-actions">
-          <button class="btn" id="admin-editor-delete" type="button" disabled>
-            <Icon is:inline name="mdi:delete-outline" class="btn-icon" />
-            暂存删除
-          </button>
-          <button class="btn btn--primary" id="admin-editor-save" type="button" disabled>
-            <Icon is:inline name="mdi:content-save-outline" class="btn-icon" />
-            暂存文章
-          </button>
-        </footer>
+        </aside>
       </div>
     </section>
   </div>

@@ -427,12 +427,10 @@ export function initPostsList(): Cleanup {
       );
     }
 
-    entries = [...effective.values()].sort(
-      (a, b) => {
-        if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
-        return (b.date || '').localeCompare(a.date || '') || a.path.localeCompare(b.path);
-      },
-    );
+    entries = [...effective.values()].sort((a, b) => {
+      if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+      return (b.date || '').localeCompare(a.date || '') || a.path.localeCompare(b.path);
+    });
   }
 
   function isSelectable(entry: PostListEntry): boolean {
