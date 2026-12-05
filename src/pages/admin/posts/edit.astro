@@ -73,23 +73,7 @@ import '../_admin/css/content-admin.css';
 
       <div class="content-editor-content">
         <div class="content-editor-main">
-          <label class="field content-editor-title-field">
-            <span class="field-label">文章标题</span>
-            <input
-              class="input content-editor-title-input"
-              id="admin-editor-title"
-              type="text"
-              placeholder="输入文章标题"
-              autocomplete="off"
-            />
-          </label>
-
           <div class="content-editor-section content-body-section">
-            <div class="content-editor-section-head">
-              <h3 class="content-editor-section-title">正文</h3>
-              <p class="content-editor-section-note">Markdown</p>
-            </div>
-
             <div
               class="content-editor-panel"
               id="admin-editor-source-panel"
@@ -130,9 +114,20 @@ import '../_admin/css/content-admin.css';
               <h2 class="content-panel-title" id="admin-editor-settings-heading">
                 发布设置
               </h2>
-              <p class="content-panel-meta">路径、文章信息与列表可见性</p>
+              <p class="content-panel-meta">路径、文章信息、图片与列表可见性</p>
             </div>
           </div>
+
+          <label class="field content-editor-title-field">
+            <span class="field-label">文章标题</span>
+            <input
+              class="input content-editor-title-input"
+              id="admin-editor-title"
+              type="text"
+              placeholder="输入文章标题"
+              autocomplete="off"
+            />
+          </label>
 
           <p class="field-error is-hidden" id="admin-editor-error"></p>
 
@@ -153,6 +148,30 @@ import '../_admin/css/content-admin.css';
               <p class="content-editor-section-note">文章文件路径</p>
             </div>
 
+            <label class="field content-new-path-field">
+              <span class="field-label">分类</span>
+              <span class="content-select-action">
+                <select
+                  class="input"
+                  id="admin-editor-category-select"
+                  aria-describedby="admin-editor-category-hint"
+                >
+                  <option value="">根目录（无分类）</option>
+                </select>
+                <button
+                  class="btn btn--sm content-select-action-button"
+                  id="admin-editor-category-add"
+                  type="button"
+                >
+                  <Icon is:inline name="mdi:plus" class="btn-icon" />
+                  新建
+                </button>
+              </span>
+              <span class="field-hint" id="admin-editor-category-hint">
+                选择现有分类；需要新目录时使用分类弹窗。
+              </span>
+            </label>
+
             <div class="content-path-bar">
               <span class="content-path-label">文章路径</span>
               <span class="content-path-value" id="admin-editor-path-display">
@@ -161,16 +180,6 @@ import '../_admin/css/content-admin.css';
             </div>
 
             <div class="content-new-path" id="admin-editor-new-fields">
-              <label class="field content-new-path-field">
-                <span class="field-label">分类路径</span>
-                <input
-                  class="input"
-                  id="admin-editor-category"
-                  type="text"
-                  placeholder="留空表示根目录，例如 devnotes/css"
-                  autocomplete="off"
-                />
-              </label>
               <label class="field content-new-path-field">
                 <span class="field-label">文件名</span>
                 <input
@@ -199,13 +208,33 @@ import '../_admin/css/content-admin.css';
               </label>
               <label class="field">
                 <span class="field-label">封面图片</span>
-                <input
-                  class="input"
-                  id="admin-editor-image"
-                  type="text"
-                  placeholder="./images/cover.webp"
-                  autocomplete="off"
-                />
+                <span class="content-image-input-row">
+                  <input
+                    class="input"
+                    id="admin-editor-image"
+                    type="text"
+                    placeholder="./images/cover.webp"
+                    autocomplete="off"
+                  />
+                  <button
+                    class="btn btn--sm content-image-upload-button"
+                    id="admin-editor-image-upload"
+                    type="button"
+                  >
+                    <Icon is:inline name="mdi:upload" class="btn-icon" />
+                    上传
+                  </button>
+                  <input
+                    class="is-hidden"
+                    id="admin-editor-image-file"
+                    type="file"
+                    accept=".png,.jpg,.jpeg,.gif,.webp,.svg,image/*"
+                    data-no-dirty
+                  />
+                </span>
+                <span class="field-hint">
+                  上传后会写入当前文章同级 images/ 并自动填入封面路径。
+                </span>
               </label>
               <label class="field">
                 <span class="field-label">描述</span>
@@ -226,6 +255,39 @@ import '../_admin/css/content-admin.css';
                   autocomplete="off"
                 />
               </label>
+            </div>
+          </div>
+
+          <div class="content-editor-section">
+            <div class="content-editor-section-head">
+              <h3 class="content-editor-section-title">文章图片</h3>
+              <p class="content-editor-section-note">点击图片插入正文</p>
+            </div>
+            <button
+              class="btn content-image-library-upload"
+              id="admin-editor-article-image-upload"
+              type="button"
+            >
+              <Icon is:inline name="mdi:image-plus-outline" class="btn-icon" />
+              上传图片
+            </button>
+            <input
+              class="is-hidden"
+              id="admin-editor-article-image-file"
+              type="file"
+              accept=".png,.jpg,.jpeg,.gif,.webp,.svg,image/*"
+              multiple
+              data-no-dirty
+            />
+            <p class="field-hint">上传后自动插入正文，暂存文章时图片一并暂存。</p>
+            <div class="content-image-library" id="admin-editor-image-library">
+              <p class="content-image-library-state" id="admin-editor-image-loading">
+                正在读取文章图片…
+              </p>
+              <p class="content-image-library-state is-hidden" id="admin-editor-image-empty">
+                当前文章还没有图片
+              </p>
+              <div class="content-image-library-list" id="admin-editor-image-list"></div>
             </div>
           </div>
 
@@ -254,5 +316,88 @@ import '../_admin/css/content-admin.css';
         </aside>
       </div>
     </section>
+
+    <dialog
+      class="content-dialog"
+      id="admin-editor-category-add-dialog"
+      aria-labelledby="admin-editor-category-add-title"
+    >
+      <form class="content-dialog-card" id="admin-editor-category-add-form">
+        <header class="content-dialog-head">
+          <div>
+            <h2 class="content-dialog-title" id="admin-editor-category-add-title">
+              添加分类
+            </h2>
+          </div>
+          <button
+            class="btn btn--sm btn--ghost"
+            id="admin-editor-category-add-close"
+            type="button"
+            aria-label="关闭"
+            data-no-dirty
+          >
+            <Icon is:inline name="mdi:close" class="btn-icon" />
+          </button>
+        </header>
+        <div class="content-dialog-body">
+          <label class="field content-field--first">
+            <span class="field-label">上级分类</span>
+            <select class="input" id="admin-editor-category-add-parent" data-no-dirty>
+              <option value="">根目录</option>
+            </select>
+            <span class="field-hint">选择新分类所属的上级分类；只展示当前已有的分类。</span>
+          </label>
+          <label class="field">
+            <span class="field-label">分类目录名</span>
+            <input
+              class="input"
+              id="admin-editor-category-add-slug"
+              type="text"
+              placeholder="例如 css-grid"
+              autocomplete="off"
+              data-no-dirty
+            />
+            <span class="field-hint" id="admin-editor-category-add-slug-hint">
+              仅填写当前层级的目录名，支持小写字母、数字与连字符。
+            </span>
+          </label>
+          <label class="field">
+            <span class="field-label">显示名</span>
+            <input
+              class="input"
+              id="admin-editor-category-add-name"
+              type="text"
+              placeholder="留空则使用末级目录名"
+              autocomplete="off"
+              data-no-dirty
+            />
+          </label>
+          <label class="field">
+            <span class="field-label">分类描述</span>
+            <textarea
+              class="input content-textarea"
+              id="admin-editor-category-add-description"
+              rows="4"
+              placeholder="可选"
+              data-no-dirty
+            ></textarea>
+          </label>
+          <p class="field-error is-hidden" id="admin-editor-category-add-error"></p>
+        </div>
+        <footer class="content-dialog-actions">
+          <button class="btn" id="admin-editor-category-add-cancel" type="button" data-no-dirty>
+            取消
+          </button>
+          <button
+            class="btn btn--primary"
+            id="admin-editor-category-add-save"
+            type="submit"
+            data-no-dirty
+          >
+            暂存分类
+          </button>
+        </footer>
+      </form>
+    </dialog>
   </div>
 </AdminLayout>

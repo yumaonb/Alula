@@ -213,6 +213,29 @@
   justify-content: center;
 }
 
+.admin-restore-modal {
+  z-index: 160;
+}
+
+.admin-restore-note {
+  margin-top: 14px;
+  color: var(--ink-muted);
+  font-size: 0.78rem;
+  line-height: 1.65;
+}
+
+.admin-restore-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.admin-restore-actions .btn {
+  min-width: 0;
+  justify-content: center;
+}
+
 /* 仓库状态默认一行两个（跟桌面端一致），窄到放不下才落成一列 */
 .admin-status-grid {
   display: grid;
@@ -1554,6 +1577,10 @@
    * 用 auto-fit + minmax 而不是写死列数：窄到每个格子不足 130px 时自动掉成单列。 */
   .admin-status-grid {
     grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  }
+
+  .admin-restore-actions {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .admin-editor {

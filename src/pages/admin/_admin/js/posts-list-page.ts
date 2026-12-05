@@ -1031,9 +1031,9 @@ export function initPostsList(): Cleanup {
 
         remoteCategoryNames = new Map();
         if (metaResult.status === 'fulfilled') {
-          const metaFiles = [...metaResult.value.entries()].flatMap(([path]) => {
+          const metaFiles = [...metaResult.value.entries()].flatMap(([path, entry]) => {
             const categoryPath = categoryMetaPathFromDirectory(path);
-            return categoryPath ? [{ path, categoryPath }] : [];
+            return categoryPath ? [{ path, categoryPath, sha: entry.sha }] : [];
           });
           const loadedNames = await mapWithConcurrency(
             metaFiles,
@@ -1042,7 +1042,7 @@ export function initPostsList(): Cleanup {
               const staged = adminStore.changeOf(file.path);
               if (staged) return [file.categoryPath, categoryNameOf(staged.content)];
               try {
-                const remote = await getFileTextOrNull(file.path, branch);
+                const remote = await getFileTextOrNull(file.path, branch, file.sha);
                 return [file.categoryPath, categoryNameOf(remote?.text ?? null)];
               } catch {
                 return [file.categoryPath, ''];
@@ -1071,7 +1071,7 @@ export function initPostsList(): Cleanup {
             }
 
             try {
-              const remote = await getFileTextOrNull(file.path, branch);
+              const remote = await getFileTextOrNull(file.path, branch, file.sha);
               const source = remote?.text ?? null;
               return makePostListEntry(file.path, source, source, false, false, source === null);
             } catch {

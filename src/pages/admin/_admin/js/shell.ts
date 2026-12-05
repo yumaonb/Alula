@@ -4,16 +4,17 @@
 // 外壳在 #swup 容器之外，swup 切页不会碰它，所以连接状态与表单里填到一半的密钥
 // 都不会因为切页丢失。密钥只写进内存，不落任何浏览器存储。
 //
-// 同一个弹窗按连接状态换内容：未连接是填仓库与令牌的表单，已连接是仓库状态。
+// 连接弹窗按连接状态切换表单与仓库状态；上次未提交暂存的恢复确认使用独立弹窗。
 
 import {
+  clearAdminGitHubSnapshotCache,
   getBranchHead,
   getRateLimit,
   githubErrorMessage,
   parseRepoInput,
   verifyConnection,
 } from './github';
-import { adminStore } from './store';
+import { adminStore, type StagedChange, type StoredChanges } from './store';
 import { toggleGroup } from './expand-collapse';
 import { preloadMotion } from './motion';
 import { toast } from './toast';
@@ -278,6 +279,50 @@ function commitUrl(owner: string, repo: string, sha: string): string {
   return `https://github.com/${owner}/${repo}/commit/${sha}`;
 }
 
+let restoreResolver: ((shouldRestore: boolean) => void) | null = null;
+
+function isRestorePanelOpen(): boolean {
+  return document.getElementById('admin-restore-panel')?.classList.contains('is-open') ?? false;
+}
+
+function settleRestorePanel(shouldRestore: boolean): void {
+  const panel = document.getElementById('admin-restore-panel');
+  const connection = document.getElementById('admin-conn-panel');
+  if (!restoreResolver || !panel) return;
+
+  panel.classList.remove('is-open');
+  panel.setAttribute('aria-hidden', 'true');
+  connection?.removeAttribute('inert');
+  const resolve = restoreResolver;
+  restoreResolver = null;
+  resolve(shouldRestore);
+}
+
+async function requestStoredChangesRestore(
+  stored: StoredChanges,
+  config: { owner: string; repo: string; branch: string },
+): Promise<boolean> {
+  const panel = document.getElementById('admin-restore-panel');
+  const connection = document.getElementById('admin-conn-panel');
+  if (!panel || !connection) {
+    throw new Error('恢复暂存弹窗缺失，未修改本地暂存数据');
+  }
+
+  setText('admin-restore-count', `${stored.changes.length} 个`);
+  setText('admin-restore-saved-at', formatReset(new Date(stored.savedAt)));
+  setText('admin-restore-repo', `${config.owner}/${config.repo}`);
+  setText('admin-restore-branch', config.branch);
+
+  connection.setAttribute('inert', '');
+  panel.classList.add('is-open');
+  panel.setAttribute('aria-hidden', 'false');
+  const choice = new Promise<boolean>((resolve) => {
+    restoreResolver = resolve;
+  });
+  (document.getElementById('admin-restore-keep') as HTMLButtonElement | null)?.focus();
+  return choice;
+}
+
 async function submit(): Promise<void> {
   // 先转换再解析：光标没离开输入框就点按钮时，blur 可能还没跑到
   normalizeRepoField();
@@ -297,12 +342,29 @@ async function submit(): Promise<void> {
   try {
     const { viewer, repoInfo } = await verifyConnection(parsed.owner, parsed.repo, token);
     // 分支不必手填，直接用仓库的默认分支
-    adminStore.connect(
-      { owner: parsed.owner, repo: parsed.repo, branch: repoInfo.defaultBranch, token },
-      viewer,
-    );
+    const config = {
+      owner: parsed.owner,
+      repo: parsed.repo,
+      branch: repoInfo.defaultBranch,
+      token,
+    };
+    clearAdminGitHubSnapshotCache();
+    const stored = await adminStore.takeStoredChanges(config);
+    let restoredChanges: StagedChange[] = [];
+    if (stored) {
+      const shouldRestore = await requestStoredChangesRestore(stored, config);
+      if (shouldRestore) {
+        restoredChanges = stored.changes;
+      } else {
+        await adminStore.discardStoredChanges();
+      }
+    }
+    await adminStore.connect(config, viewer, restoredChanges);
     setPanel(false);
     toast(`已连接 ${repoInfo.fullName}`);
+    if (restoredChanges.length > 0) {
+      toast(`已恢复 ${restoredChanges.length} 个上次未提交的暂存文件`);
+    }
     void refreshHead();
   } catch (err) {
     const notFound = '仓库不存在，或令牌没有这个仓库的权限（404）';
@@ -336,8 +398,16 @@ export function initShell(): void {
   // 光标离开仓库栏就把链接改写成 owner/repo（贴链接的用户能看到它被「纠正」）
   document.getElementById('admin-repo-input')?.addEventListener('blur', normalizeRepoField);
 
+  document.getElementById('admin-restore-keep')?.addEventListener('click', () => {
+    settleRestorePanel(true);
+  });
+  for (const el of document.querySelectorAll('[data-restore-discard]')) {
+    el.addEventListener('click', () => settleRestorePanel(false));
+  }
+
   document.getElementById('admin-disconnect')?.addEventListener('click', () => {
-    adminStore.disconnect();
+    clearAdminGitHubSnapshotCache();
+    void adminStore.disconnect();
     setPanel(false);
     toast('已断开连接');
   });
@@ -396,7 +466,8 @@ export function initShell(): void {
 
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
-    if (isPanelOpen()) setPanel(false);
+    if (isRestorePanelOpen()) settleRestorePanel(false);
+    else if (isPanelOpen()) setPanel(false);
     else if (isDrawerOpen()) setDrawer(false);
   });
 }

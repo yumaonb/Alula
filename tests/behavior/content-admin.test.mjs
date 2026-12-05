@@ -91,6 +91,17 @@ test('分类路径：在指定父分类下创建单级目录，根分类仍可�
   assert.equal(contentAdmin.buildCategoryPath('devnotes', ''), null);
 });
 
+test('标签输入：支持常见分隔符，自动去掉井号与空白并按大小写去重', () => {
+  assert.deepEqual(contentAdmin.parseTagsInput('# 前端, CSS；css\n # Vue;  ##  Astro  '), [
+    '前端',
+    'CSS',
+    'Vue',
+    'Astro',
+  ]);
+  assert.equal(contentAdmin.formatTagsInput('前端， CSS;css；\n# Vue'), '前端, CSS, Vue');
+  assert.deepEqual(contentAdmin.parseTagsInput(' ,；\n '), []);
+});
+
 test('文章分类筛选：从 URL 查询读取并规范化分类路径', () => {
   assert.equal(contentAdmin.categoryFilterFromSearch('?category=devnotes%2Fcss'), 'devnotes/css');
   assert.equal(contentAdmin.categoryFilterFromSearch('?category=/devnotes/css/'), 'devnotes/css');
@@ -242,6 +253,29 @@ test('文章文件名与路径：支持根目录、自动去掉单个 .md 后缀
   assert.equal(contentAdmin.buildPostPath('DevNotes', 'hello'), null);
 });
 
+test('图片上传：扩展名不区分大小写，中文与空格安全化并保留格式', () => {
+  assert.equal(contentAdmin.imageFileNameFromUpload('中文 封面.PNG', 'abc123'), 'image-abc123.png');
+  assert.equal(
+    contentAdmin.imageFileNameFromUpload('my.cover.WEBP', 'Upload-42'),
+    'my-cover-upload-42.webp',
+  );
+  assert.equal(contentAdmin.imageFileNameFromUpload('cover.jpeg', 'abc123'), 'cover-abc123.jpeg');
+  assert.equal(contentAdmin.imageFileNameFromUpload('cover.bmp', 'abc123'), null);
+  assert.equal(contentAdmin.imageFileNameFromUpload('cover', 'abc123'), null);
+});
+
+test('图片路径：始终跟随文章同级 images 目录并使用相对 Markdown', () => {
+  assert.equal(
+    contentAdmin.imageDirectoryOfPost('src/content/posts/hello.md'),
+    'src/content/posts/images',
+  );
+  assert.equal(
+    contentAdmin.imageDirectoryOfPost('src/content/posts/devnotes/css/grid.md'),
+    'src/content/posts/devnotes/css/images',
+  );
+  assert.equal(contentAdmin.imageMarkdownPath('cover-abc123.webp'), './images/cover-abc123.webp');
+});
+
 test('Markdown 安全预览：渲染常见结构并转义正文 HTML', () => {
   const html = contentAdmin.renderMarkdownPreview(`# 标题
 
@@ -257,4 +291,26 @@ test('Markdown 安全预览：渲染常见结构并转义正文 HTML', () => {
   assert.match(html, /&lt;script&gt;alert\(&quot;x&quot;\)&lt;\/script&gt;/);
   assert.match(html, /<a href="https:\/\/example.com\?a=1&amp;b=2"/);
   assert.doesNotMatch(html, /<script>/);
+});
+
+test('Markdown 预览：上传中的本文相对图片使用本地预览地址', () => {
+  const html = contentAdmin.renderMarkdownPreview(
+    '![封面](./images/cover-abc123.webp)',
+    new Map([['./images/cover-abc123.webp', 'blob:local-image']]),
+  );
+  assert.match(html, /<img src="blob:local-image" alt="封面" class="content-preview-local-image">/);
+});
+
+test('文章序列化：标签在写回前统一去井号、折叠空白并去重', () => {
+  const source = contentAdmin.serializePostMarkdown({
+    title: '标签纠正',
+    date: '2026-12-05',
+    description: '',
+    image: '',
+    tags: ['#  前端 ', 'CSS', ' css ', 'Vue'],
+    pinned: false,
+    hidden: false,
+    body: '',
+  });
+  assert.deepEqual(contentAdmin.parseFrontmatter(source).tags, ['前端', 'CSS', 'Vue']);
 });

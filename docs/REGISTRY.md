@@ -52,7 +52,7 @@
 | `features/projects/components/ProjectsGrid.svelte`  | client:load |
 | `pages/admin/_admin/components/AdminChanges.svelte` | client:idle |
 
-## 全局 CSS 类（342）
+## 全局 CSS 类（359）
 
 | 类名                                   | 定义于                                                                                                                                            |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -120,6 +120,9 @@
 | `.admin-rate-total`                    | `src/pages/admin/_admin/css/admin.css`                                                                                                            |
 | `.admin-rate-value`                    | `src/pages/admin/_admin/css/admin.css`                                                                                                            |
 | `.admin-repo-status`                   | `src/pages/admin/_admin/css/admin.css`                                                                                                            |
+| `.admin-restore-actions`               | `src/pages/admin/_admin/css/admin.css`                                                                                                            |
+| `.admin-restore-modal`                 | `src/pages/admin/_admin/css/admin.css`                                                                                                            |
+| `.admin-restore-note`                  | `src/pages/admin/_admin/css/admin.css`                                                                                                            |
 | `.admin-section`                       | `src/pages/admin/_admin/css/admin.css`                                                                                                            |
 | `.admin-section-head`                  | `src/pages/admin/_admin/css/admin.css`                                                                                                            |
 | `.admin-section-title`                 | `src/pages/admin/_admin/css/admin.css`                                                                                                            |
@@ -173,6 +176,7 @@
 | `.cat-name`                            | `src/features/posts/styles/posts-listing.css`                                                                                                     |
 | `.chip`                                | `src/features/posts/styles/elements.css`                                                                                                          |
 | `.chip--active`                        | `src/features/posts/styles/elements.css`                                                                                                          |
+| `.content-body-section`                | `src/pages/admin/_admin/css/content-admin.css`                                                                                                    |
 | `.content-category-actions`            | `src/pages/admin/_admin/css/content-admin.css`                                                                                                    |
 | `.content-category-add-child`          | `src/pages/admin/_admin/css/content-admin.css`                                                                                                    |
 | `.content-category-list`               | `src/pages/admin/_admin/css/content-admin.css`                                                                                                    |
@@ -232,6 +236,16 @@
 | `.content-filter-tree-row`             | `src/pages/admin/_admin/css/content-admin.css`                                                                                                    |
 | `.content-filter-tree-spacer`          | `src/pages/admin/_admin/css/content-admin.css`                                                                                                    |
 | `.content-filter-tree-toggle`          | `src/pages/admin/_admin/css/content-admin.css`                                                                                                    |
+| `.content-image-card`                  | `src/pages/admin/_admin/css/content-admin.css`                                                                                                    |
+| `.content-image-card-meta`             | `src/pages/admin/_admin/css/content-admin.css`                                                                                                    |
+| `.content-image-card-name`             | `src/pages/admin/_admin/css/content-admin.css`                                                                                                    |
+| `.content-image-card-source`           | `src/pages/admin/_admin/css/content-admin.css`                                                                                                    |
+| `.content-image-input-row`             | `src/pages/admin/_admin/css/content-admin.css`                                                                                                    |
+| `.content-image-library`               | `src/pages/admin/_admin/css/content-admin.css`                                                                                                    |
+| `.content-image-library-list`          | `src/pages/admin/_admin/css/content-admin.css`                                                                                                    |
+| `.content-image-library-state`         | `src/pages/admin/_admin/css/content-admin.css`                                                                                                    |
+| `.content-image-library-upload`        | `src/pages/admin/_admin/css/content-admin.css`                                                                                                    |
+| `.content-image-upload-button`         | `src/pages/admin/_admin/css/content-admin.css`                                                                                                    |
 | `.content-meta-grid`                   | `src/pages/admin/_admin/css/content-admin.css`                                                                                                    |
 | `.content-mode-tab`                    | `src/pages/admin/_admin/css/content-admin.css`                                                                                                    |
 | `.content-mode-tabs`                   | `src/pages/admin/_admin/css/content-admin.css`                                                                                                    |
@@ -273,9 +287,12 @@
 | `.content-preview-empty`               | `src/pages/admin/_admin/css/content-admin.css`                                                                                                    |
 | `.content-preview-header`              | `src/pages/admin/_admin/css/content-admin.css`                                                                                                    |
 | `.content-preview-image-ref`           | `src/pages/admin/_admin/css/content-admin.css`                                                                                                    |
+| `.content-preview-local-image`         | `src/pages/admin/_admin/css/content-admin.css`                                                                                                    |
 | `.content-preview-meta`                | `src/pages/admin/_admin/css/content-admin.css`                                                                                                    |
 | `.content-preview-panel`               | `src/pages/admin/_admin/css/content-admin.css`                                                                                                    |
 | `.content-preview-title`               | `src/pages/admin/_admin/css/content-admin.css`                                                                                                    |
+| `.content-select-action`               | `src/pages/admin/_admin/css/content-admin.css`                                                                                                    |
+| `.content-select-action-button`        | `src/pages/admin/_admin/css/content-admin.css`                                                                                                    |
 | `.content-textarea`                    | `src/pages/admin/_admin/css/content-admin.css`                                                                                                    |
 | `.content-toggle`                      | `src/pages/admin/_admin/css/content-admin.css`                                                                                                    |
 | `.content-toggle-copy`                 | `src/pages/admin/_admin/css/content-admin.css`                                                                                                    |

@@ -9,8 +9,9 @@
 `astro.config.ts` 里没有配 adapter，是纯静态生成（SSG）。构建产物 `dist/` 可直接托管。
 运行时的外部请求只有两处：giscus 评论区（浏览器直接请求）和 GitHub API（客户端带 localStorage 缓存）。
 
-后台（`/admin/`）同样没有服务端：它用浏览器直接调 GitHub API 读写仓库。令牌只存在页面内存里，
-不写任何浏览器存储，刷新即失效；写操作走 Git Data API，把一批改动打成一个提交。详见下面的「后台」小节。
+后台（`/admin/`）同样没有服务端：它用浏览器直接调 GitHub API 读写仓库。令牌与连接状态只存在页面内存里，
+令牌不写浏览器存储，刷新即失效；未提交的暂存队列以单个固定记录保存在 `IndexedDB`，重新连接同仓库与分支后可选择恢复。
+写操作走 Git Data API，把一批改动打成一个提交。详见下面的「后台」小节。
 
 ---
 
@@ -199,9 +200,9 @@ motion 用法守两条约定：
 | `data/github.ts`                              | Svelte 组件                                                                                                                     | GitHub API 查询 + localStorage 缓存                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `src/assets/js/nav/shell-guard.ts`            | `BaseLayout` 直接加载                                                                                                           | 前台跨后台外壳时整页加载；后台外壳使用自己的 `src/pages/admin/_admin/js/shell-guard.ts`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
-| `src/pages/admin/_admin/js/store.ts` | `src/pages/admin/_admin/js/shell.ts` · `src/pages/admin/_admin/js/pages.ts` · `src/pages/admin/_admin/js/data-form.ts` · `src/pages/admin/_admin/js/dirty-guard.ts` · `AdminChanges` | 后台内存态：连接配置、登录身份、待提交队列、提交中标志；**不写任何浏览器存储** |
+| `src/pages/admin/_admin/js/store.ts` | `src/pages/admin/_admin/js/shell.ts` · `src/pages/admin/_admin/js/pages.ts` · `src/pages/admin/_admin/js/data-form.ts` · `src/pages/admin/_admin/js/dirty-guard.ts` · `AdminChanges` | 后台状态：连接配置、登录身份、待提交队列、提交中标志；令牌与连接状态只在内存，未提交队列在 `IndexedDB` 中固定保留一个记录 |
 | `src/pages/admin/_admin/js/github.ts` | `src/pages/admin/_admin/js/shell.ts` · `src/pages/admin/_admin/js/pages.ts` · `src/pages/admin/_admin/js/data-form.ts` · `AdminChanges` | 后台 GitHub 客户端：读仓库/分支/文件，写走 Git Data API 一次性打包提交 |
-| `src/pages/admin/_admin/js/shell.ts` | `AdminLayout` | 后台外壳运行时：连接表单校验与提交、侧栏二级菜单展开/收起（同一侧栏一次只留一个展开组；经自己的拷贝 `src/pages/admin/_admin/js/expand-collapse.ts` 编排，首帧后空闲预取 motion） |
+| `src/pages/admin/_admin/js/shell.ts` | `AdminLayout` | 后台外壳运行时：连接表单校验与提交、上次未提交暂存的自定义恢复弹窗、侧栏二级菜单展开/收起（同一侧栏一次只留一个展开组；经自己的拷贝 `src/pages/admin/_admin/js/expand-collapse.ts` 编排，首帧后空闲预取 motion） |
 | `src/pages/admin/_admin/js/dirty-guard.ts` | `AdminLayout`（副作用引入）· `pages.ts` · `data-form.ts` | 后台「未暂存修改」的离开拦截：swup 站内跳转不触发浏览器卸载，在捕获阶段拦后台内链接点击（取消时 `preventDefault` + `stopPropagation`，swup 的点击委托不检查 `defaultPrevented`）；刷新 / 关页 / 跳出后台（整页加载）走 `beforeunload`，含已暂存未提交的改动。「未暂存」判定只有通用基线一个来源：对 `#swup` 内的 `input` / `textarea` / `select` 自动拍快照、偏离即脏，新页面免登记默认就有离开提示；新增控件由 MutationObserver 在入 DOM 瞬间拍基线（JS 晚渲染与动态生成的控件不漏拍）；表单控制器在暂存成功后调 `retakeBaseline()` 推进基线（暂存不改控件值）；值变化不属于业务数据的控件（筛选框、路径输入等）挂 `data-no-dirty` 排除 |
 | `src/pages/admin/_admin/js/toast.ts` | `shell.ts` · `pages.ts` · `data-form.ts` · `AdminChanges` | 后台顶部提示队列：右上角堆叠（新提示排下边、最旧最先消失）、右侧滑入滑出、底部进度条倒计时、悬停 / 聚焦暂停、最多同屏 5 条；挂在 `#admin-toast-stack`（`#swup` 之外，切页不丢） |
 | `src/pages/admin/_admin/js/pages.ts` | `AdminLayout` | 后台页面控制器：按 `data-admin-page` 分发各页（仪表盘 / 文章管理 / 分类管理 / 文章发布与编辑 / 数据页），`astro:after-swap` 后重绑 |
@@ -209,7 +210,7 @@ motion 用法守两条约定：
 | `src/pages/admin/_admin/js/content-pages-utils.ts` | `src/pages/admin/_admin/js/categories-page.ts` · `src/pages/admin/_admin/js/posts-list-page.ts` · `src/pages/admin/_admin/js/editor-page.ts` | 内容管理页共用工具：DOM 查找、并发读取、列表骨架与连接状态订阅 |
 | `src/pages/admin/_admin/js/categories-page.ts` | `src/pages/admin/_admin/js/pages.ts` | 分类管理控制器：父子分类树列表与展开 / 收起、搜索、多选模式与批量栏、在指定父分类下新增、编辑弹窗、单条 / 批量删除保护与待提交队列写入 |
 | `src/pages/admin/_admin/js/posts-list-page.ts` | `src/pages/admin/_admin/js/pages.ts` | 文章列表控制器：读取文章与分类元信息，维护搜索框及筛选弹窗（搜索 / 分类树 / 标签），支持从分类页经 `category` 查询参数进入并预选分类，展示标题与摘要并提供编辑入口；选择模式支持多选及批量暂存置顶 / 取消置顶 / 隐藏 / 取消隐藏 / 删除 |
-| `src/pages/admin/_admin/js/editor-page.ts` | `src/pages/admin/_admin/js/pages.ts` | 文章发布与编辑控制器：新建路径、frontmatter 图形化表单、Markdown 编辑 / 预览、保存与删除暂存 |
+| `src/pages/admin/_admin/js/editor-page.ts` | `src/pages/admin/_admin/js/pages.ts` | 文章发布与编辑控制器：右侧发布设置、分类下拉与新建分类弹窗、标签输入规范化、封面 / 正文图片上传、Markdown 编辑 / 预览、保存与删除暂存 |
 | `src/pages/admin/_admin/js/data-form.ts` | `src/pages/admin/_admin/js/pages.ts` | 站点数据页共用表单控制器：按 `data-schemas.ts` 的字段声明渲染开关 / 输入 / 可增删列表，经 `ts-literal.ts` 解析与写回，文件里未声明的字段原样保留，改动暂存进待提交队列 |
 | `src/pages/admin/_admin/js/data-schemas.ts` | `src/pages/admin/_admin/js/data-form.ts` · `src/pages/admin/_admin/js/pages.ts` | 13 个数据页的表单字段声明（页面 → 文件 → 字段）；页面名是否在其中同时决定 `boot()` 是否按表单页分发 |
 | `src/pages/admin/_admin/js/ts-literal.ts` | `src/pages/admin/_admin/js/data-form.ts` | TS 字面量解析 / 序列化：只认 `export const` 的字面量值，替换也只动那段字面量，表达式导出（如 `cacheTTL = 60 * 60 * 1000`）与文件其余内容不碰 |
@@ -230,14 +231,17 @@ motion 用法守两条约定：
 AdminToken 表单（owner/repo/branch/token）
         │  shell.ts 校验：GET /user + GET /repos/{owner}/{repo}
         ▼
-adminStore（模块级单例，只活在内存里）
+adminStore（模块级单例；令牌与连接状态只在内存，未提交队列持久化为 IndexedDB 单记录）
         │  pages.ts 读仓库 → 列出 / 读取 src/content/posts/**/*.md 与 src/data/*.ts
+        ▼
+文章编辑器上传图片 → 右侧图片库按「待上传 > 已暂存 > 仓库」合并，点击插入正文
+        │  暂存文章时图片以 base64 与 Markdown 一起调用 adminStore.stage(path, content, original, encoding)
         ▼
 编辑器 / 数据页改内容 → adminStore.stage(path, content, original)   暂存队列（可跨页累积）
         │  AdminChanges 面板点「提交」
         ▼
 src/pages/admin/_admin/js/github.ts commitStaged()
-  取分支头 sha → 取头提交的 tree → 逐个变更建 blob → 建 tree（带 base_tree）
+  一次 commit 请求同时取分支头 sha 与 tree sha → tree 只请求一次 → 逐个变更建 blob → 建 tree（带 base_tree）
         → 建 commit（parents: [headSha]）→ PATCH 分支引用（force: false）
         ▼
         一个提交包含全部改动
@@ -249,6 +253,8 @@ src/pages/admin/_admin/js/github.ts commitStaged()
 - tree 带 `base_tree`，所以只需要上传「有改动的路径」，其余文件由 GitHub 沿用基准 tree。删除的路径把 `sha` 传 `null`。
 - 更新分支引用时 `force: false`：这期间有人推了新提交会返回 409，不会把别人的改动顶掉。
 - 中文内容用 `TextEncoder`/`TextDecoder` 走 base64，避免 `btoa` 的 Latin-1 限制导致乱码。
+- 图片上传在浏览器内读成 base64，暂存队列以 `encoding: "base64"` 标记；提交时直接作为 GitHub blob 内容，不再按 UTF-8 编码。
+- 封面上传只把 `./images/...` 路径写入 frontmatter，不显示封面预览；正文上传后自动插入 Markdown。待上传图片卡和 Markdown 预览使用 object URL，右侧图片库同时展示已暂存与仓库已有图片。
 - 提交期间 `adminStore.committing` 为真，暂存与撤销被拒绝，避免提交快照与队列不一致。
 - 站点数据页以结构化表单编辑 `src/data/` 配置：字段声明在 `src/pages/admin/_admin/js/data-schemas.ts`，表单控制器 `src/pages/admin/_admin/js/data-form.ts` 经 `src/pages/admin/_admin/js/ts-literal.ts` 解析远端文本、按表单值写回后暂存进同一队列；表单只改声明过的字段值，文件里未声明的内容原样保留，不提供删除文件。
 
@@ -304,10 +310,17 @@ src/pages/admin/_admin/js/github.ts commitStaged()
 
 ## 缓存
 
-| 位置                                   | 缓存什么                                | 失效方式                                              |
-| -------------------------------------- | --------------------------------------- | ----------------------------------------------------- |
-| `src/features/posts/lib/posts-data.ts` | 整个 `BlogData`（模块级 Promise 缓存）  | 进程结束即失效；dev 下内容变更由 Astro 内容层触发重建 |
-| `assets/js/data/github.ts`             | GitHub 仓库列表与数量（`localStorage`） | `data/github.ts` 的 `cacheTTL`（默认 1 小时）         |
-| swup                                   | 已访问页面的 HTML                       | 配置里 `cache: true`；dev 调试可临时关掉              |
+| 位置                                   | 缓存什么                                   | 失效方式                                              |
+| -------------------------------------- | ------------------------------------------ | ----------------------------------------------------- |
+| `src/features/posts/lib/posts-data.ts` | 整个 `BlogData`（模块级 Promise 缓存）     | 进程结束即失效；dev 下内容变更由 Astro 内容层触发重建 |
+| `assets/js/data/github.ts`             | GitHub 仓库列表与数量（`localStorage`）    | `data/github.ts` 的 `cacheTTL`（默认 1 小时）         |
+| `src/pages/admin/_admin/js/github.ts`  | 分支头与分支 tree 快照（内存）             | 连接、断开、提交成功后清理                            |
+| `src/pages/admin/_admin/js/github.ts`  | blob 文本（按 blob sha，最多 64 条）       | 进程结束即失效；超出上限按最久未使用淘汰              |
+| `src/pages/admin/_admin/js/github.ts`  | 图片原始 base64（按 blob sha，最多 64 条） | 进程结束即失效；超出上限按最久未使用淘汰              |
+| `src/pages/admin/_admin/js/store.ts`   | 未提交的暂存文件快照（`IndexedDB` 单记录） | 提交、撤销、丢弃、拒绝恢复或断开连接时删除            |
+| swup                                   | 已访问页面的 HTML                          | 配置里 `cache: true`；dev 调试可临时关掉              |
 
-后台**没有任何持久缓存**：`src/pages/admin/_admin/js/store.ts` 是内存单例，整页刷新即清空。这是有意为之——密钥不进浏览器存储，交给浏览器的密码管理器按登录表单（`autocomplete="username"` / `current-password`）保存。
+后台**不持久化身份与密钥**：`src/pages/admin/_admin/js/store.ts` 的令牌和连接状态仍是内存单例，整页刷新即清空，
+交给浏览器的密码管理器按登录表单（`autocomplete="username"` / `current-password`）保存。
+只有未提交的暂存文件内容会写入 `IndexedDB` 的固定单记录；恢复前会校验仓库、分支、路径与内容，超过数量上限或快照损坏时直接丢弃。
+blob 内容按 sha 不可变，连接、断开与提交成功只清理分支头 / tree 快照，不影响文本与图片 blob 缓存。

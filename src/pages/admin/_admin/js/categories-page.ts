@@ -1017,7 +1017,10 @@ export function initCategoriesPage(): Cleanup {
           CONTENT_READ_CONCURRENCY,
           async (path): Promise<void> => {
             try {
-              remoteMetaSources.set(path, (await getFileTextOrNull(path, branch))?.text ?? null);
+              remoteMetaSources.set(
+                path,
+                (await getFileTextOrNull(path, branch, metaResult.get(path)?.sha))?.text ?? null,
+              );
             } catch {
               remoteMetaFailures.add(path);
             }

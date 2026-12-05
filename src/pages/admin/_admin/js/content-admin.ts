@@ -3,6 +3,7 @@
 
 const POSTS_PREFIX = 'src/content/posts/';
 const ROOT_CATEGORY_FILTER = '__root__';
+const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'] as const;
 
 export interface ParsedFrontmatter {
   title: string;
@@ -346,6 +347,67 @@ function normalizePostFileName(value: string): string | null {
   return name;
 }
 
+function normalizeTag(value: string): string {
+  return value
+    .trim()
+    .replace(/^#+\s*/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** 标签输入以中英文逗号、分号或换行分隔；大小写不同但文字相同的标签只保留首次写法。 */
+function parseTagsInput(value: string): string[] {
+  const unique = new Map<string, string>();
+  for (const item of value.split(/[,，;；\n]/)) {
+    const tag = normalizeTag(item);
+    if (!tag) continue;
+    const key = tag.toLocaleLowerCase();
+    if (!unique.has(key)) unique.set(key, tag);
+  }
+  return [...unique.values()];
+}
+
+function formatTagsInput(value: string): string {
+  return parseTagsInput(value).join(', ');
+}
+
+function imageExtensionOf(fileName: string): (typeof IMAGE_EXTENSIONS)[number] | null {
+  const match = fileName.trim().match(/\.([^.]+)$/);
+  if (!match) return null;
+  const extension = match[1].toLowerCase();
+  return IMAGE_EXTENSIONS.find((item) => item === extension) ?? null;
+}
+
+/**
+ * 上传图片用稳定的安全文件名，避免中文、空格与同名覆盖。
+ * uniqueToken 由调用方提供，测试可传固定值。
+ */
+function imageFileNameFromUpload(fileName: string, uniqueToken: string): string | null {
+  const extension = imageExtensionOf(fileName);
+  if (!extension) return null;
+  const originalStem = fileName.trim().slice(0, -(extension.length + 1));
+  const safeStem =
+    originalStem
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'image';
+  const safeToken =
+    uniqueToken
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'upload';
+  return `${safeStem}-${safeToken}.${extension}`;
+}
+
+function imageDirectoryOfPost(postPath: string): string {
+  const separator = postPath.lastIndexOf('/');
+  return separator < 0 ? POSTS_PREFIX + 'images' : `${postPath.slice(0, separator)}/images`;
+}
+
+function imageMarkdownPath(imageFileName: string): string {
+  return `./images/${imageFileName}`;
+}
+
 function buildPostPath(category: string, fileName: string): string | null {
   const normalizedFileName = normalizePostFileName(fileName);
   if (!normalizedFileName) return null;
@@ -357,15 +419,20 @@ function buildPostPath(category: string, fileName: string): string | null {
 }
 
 function serializePostMarkdown(draft: PostDraft): string {
-  const tags = [...new Set(draft.tags.map((tag) => tag.trim()).filter(Boolean))];
+  const tags = new Map<string, string>();
+  for (const item of draft.tags) {
+    const tag = normalizeTag(item);
+    const key = tag.toLocaleLowerCase();
+    if (tag && !tags.has(key)) tags.set(key, tag);
+  }
   const lines = [
     `title: ${JSON.stringify(draft.title.trim())}`,
     `date: ${JSON.stringify(draft.date.trim())}`,
     `description: ${JSON.stringify(draft.description.trim())}`,
     `image: ${JSON.stringify(draft.image.trim())}`,
-    tags.length === 0
+    tags.size === 0
       ? 'tags: []'
-      : `tags:\n${tags.map((tag) => `  - ${JSON.stringify(tag)}`).join('\n')}`,
+      : `tags:\n${[...tags.values()].map((tag) => `  - ${JSON.stringify(tag)}`).join('\n')}`,
     `pinned: ${draft.pinned ? 'true' : 'false'}`,
     `hidden: ${draft.hidden ? 'true' : 'false'}`,
   ];
@@ -382,7 +449,10 @@ function escapeHtml(value: string): string {
     .replace(/'/g, '&#39;');
 }
 
-function renderInlineMarkdown(value: string): string {
+function renderInlineMarkdown(
+  value: string,
+  imageSources: ReadonlyMap<string, string> = new Map(),
+): string {
   const codeTokens: string[] = [];
   const withCodeTokens = value.replace(/`([^`]+)`/g, (_, code: string) => {
     const index = codeTokens.push(`<code>${escapeHtml(code)}</code>`) - 1;
@@ -391,11 +461,17 @@ function renderInlineMarkdown(value: string): string {
   let html = escapeHtml(withCodeTokens);
 
   html = html.replace(
-    /!\[([^\]]*)\]\((https?:\/\/[^)\s]+|mailto:[^)\s]+|\/[^)\s]*|#[a-z0-9_-]+)\)/gi,
-    '<span class="content-preview-image-ref">[图片：$1]</span>',
+    /!\[([^\]]*)\]\(((?:https?:\/\/[^)\s]+|mailto:[^)\s]+|\.\/[^)\s]+|\/[^)\s]*|#[a-z0-9_-]+))\)/gi,
+    (_, alt: string, src: string) => {
+      const localSource = imageSources.get(src);
+      if (localSource) {
+        return `<img src="${escapeHtml(localSource)}" alt="${alt}" class="content-preview-local-image">`;
+      }
+      return `<span class="content-preview-image-ref">[图片：${alt}]</span>`;
+    },
   );
   html = html.replace(
-    /\[([^\]]+)\]\((https?:\/\/[^)\s]+|mailto:[^)\s]+|\/[^)\s]*|#[a-z0-9_-]+)\)/gi,
+    /\[([^\]]+)\]\(((?:https?:\/\/[^)\s]+|mailto:[^)\s]+|\.\/[^)\s]+|\/[^)\s]*|#[a-z0-9_-]+))\)/gi,
     '<a href="$2" target="_blank" rel="noreferrer">$1</a>',
   );
   html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
@@ -408,7 +484,10 @@ function renderInlineMarkdown(value: string): string {
   return html;
 }
 
-function renderMarkdownPreview(markdown: string): string {
+function renderMarkdownPreview(
+  markdown: string,
+  imageSources: ReadonlyMap<string, string> = new Map(),
+): string {
   const lines = markdown.replace(/\r\n/g, '\n').split('\n');
   const output: string[] = [];
   let paragraph: string[] = [];
@@ -417,7 +496,7 @@ function renderMarkdownPreview(markdown: string): string {
 
   function flushParagraph(): void {
     if (paragraph.length === 0) return;
-    output.push(`<p>${renderInlineMarkdown(paragraph.join(' '))}</p>`);
+    output.push(`<p>${renderInlineMarkdown(paragraph.join(' '), imageSources)}</p>`);
     paragraph = [];
   }
 
@@ -425,7 +504,7 @@ function renderMarkdownPreview(markdown: string): string {
     if (!listType || listItems.length === 0) return;
     output.push(
       `<${listType}>${listItems
-        .map((item) => `<li>${renderInlineMarkdown(item)}</li>`)
+        .map((item) => `<li>${renderInlineMarkdown(item, imageSources)}</li>`)
         .join('')}</${listType}>`,
     );
     listType = null;
@@ -462,7 +541,7 @@ function renderMarkdownPreview(markdown: string): string {
     if (heading) {
       flushBlocks();
       const level = heading[1].length;
-      output.push(`<h${level}>${renderInlineMarkdown(heading[2])}</h${level}>`);
+      output.push(`<h${level}>${renderInlineMarkdown(heading[2], imageSources)}</h${level}>`);
       continue;
     }
 
@@ -502,7 +581,7 @@ function renderMarkdownPreview(markdown: string): string {
       }
       output.push(
         `<blockquote>${quoteLines
-          .map((quoteLine) => `<p>${renderInlineMarkdown(quoteLine)}</p>`)
+          .map((quoteLine) => `<p>${renderInlineMarkdown(quoteLine, imageSources)}</p>`)
           .join('')}</blockquote>`,
       );
       continue;
@@ -530,6 +609,11 @@ export const contentAdmin = {
   categoryPathsOf,
   buildCategoryTree,
   normalizePostFileName,
+  parseTagsInput,
+  formatTagsInput,
+  imageFileNameFromUpload,
+  imageDirectoryOfPost,
+  imageMarkdownPath,
   buildPostPath,
   serializePostMarkdown,
   markdownToPlainText,

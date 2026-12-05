@@ -6,10 +6,12 @@
 // 这样 N 个文件的改动只算一次提交，也不会像逐个 PUT contents 那样触发 N 次 Pages 构建。
 // 仓库与令牌一律从 adminStore 现取，不在这里另存一份，避免两处状态不同步。
 
-import { adminStore, type StagedChange } from './store';
+import { adminStore, type StagedChange } from './store.ts';
 
 const API = 'https://api.github.com';
 const REQUEST_TIMEOUT_MS = 10000;
+const BLOB_CACHE_LIMIT = 64;
+const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg']);
 
 /** API 错误：带上状态码，UI 才能区分「令牌无效」和「分支被别人推走了」 */
 export class GitHubError extends Error {
@@ -35,7 +37,7 @@ export function githubErrorMessage(
   if (err.status === 401) return '令牌无效或已过期（401）';
   if (err.status === 403) return '权限不足或触发限流（403）';
   if (err.status === 404) return notFoundMessage;
-  if (err.status === 409) return '分支已被更新（409），重新连接后再提交';
+  if (err.status === 409) return '远程分支已更新（409），刷新后重新连接并提交';
   return err.message;
 }
 
@@ -105,8 +107,12 @@ async function gh<T>(path: string, options: RequestOptions = {}): Promise<T> {
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
   } catch (err) {
+    const errorName =
+      typeof err === 'object' && err !== null && 'name' in err && typeof err.name === 'string'
+        ? err.name
+        : '';
     throw new GitHubError(
-      err instanceof DOMException && err.name === 'AbortError'
+      errorName === 'AbortError' || errorName === 'TimeoutError'
         ? `请求超时（${REQUEST_TIMEOUT_MS / 1000}s），请检查网络后重试`
         : '网络请求失败，请检查网络后重试',
       408,
@@ -209,10 +215,161 @@ export interface TreeEntry {
   size?: number;
 }
 
+interface BranchCommitSnapshot {
+  headSha: string;
+  treeSha: string;
+}
+
+interface BranchSnapshot extends BranchCommitSnapshot {
+  entries: TreeEntry[];
+}
+
 export interface FileText {
   text: string;
   /** 仓库里当前这份内容的 blob sha */
   sha: string;
+}
+
+const branchHeads = new Map<string, Promise<BranchCommitSnapshot>>();
+const branchSnapshots = new Map<string, Promise<BranchSnapshot>>();
+const blobTextCache = new Map<string, Promise<string>>();
+const blobBase64Cache = new Map<string, Promise<string>>();
+
+function branchSnapshotKey(owner: string, repo: string, branch: string): string {
+  return `${owner}/${repo}/${branch}`;
+}
+
+function blobCacheKey(owner: string, repo: string, sha: string): string {
+  return `${owner}/${repo}/${sha}`;
+}
+
+/** 清理会随分支头变化的快照；blob 内容不可变，继续按数量上限复用 */
+export function clearAdminGitHubSnapshotCache(): void {
+  branchHeads.clear();
+  branchSnapshots.clear();
+}
+
+async function requestBranchCommit(
+  owner: string,
+  repo: string,
+  branch: string,
+): Promise<BranchCommitSnapshot> {
+  const commit = await gh<{ sha: string; commit: { tree: { sha: string } } }>(
+    `/repos/${owner}/${repo}/commits/${encodeURIComponent(branch)}`,
+  );
+  return { headSha: commit.sha, treeSha: commit.commit.tree.sha };
+}
+
+function getBranchCommit(
+  owner: string,
+  repo: string,
+  branch: string,
+): Promise<BranchCommitSnapshot> {
+  const key = branchSnapshotKey(owner, repo, branch);
+  const cached = branchHeads.get(key);
+  if (cached) return cached;
+
+  const request = requestBranchCommit(owner, repo, branch);
+  branchHeads.set(key, request);
+  void request.catch(() => {
+    if (branchHeads.get(key) === request) branchHeads.delete(key);
+  });
+  return request;
+}
+
+async function loadBranchSnapshot(
+  owner: string,
+  repo: string,
+  branch: string,
+): Promise<BranchSnapshot> {
+  const commit = await getBranchCommit(owner, repo, branch);
+  const tree = await gh<{ tree: TreeEntry[]; truncated: boolean }>(
+    `/repos/${owner}/${repo}/git/trees/${commit.treeSha}?recursive=1`,
+  );
+  if (tree.truncated) throw new GitHubError('仓库文件太多，tree 结果被截断', 422);
+  return { ...commit, entries: tree.tree };
+}
+
+/** 同一仓库分支只保留一个在途/已完成快照；连接、断开和提交成功时由外部清理 */
+function getBranchSnapshot(branch: string): Promise<BranchSnapshot> {
+  const { owner, repo } = adminStore.state.config;
+  const key = branchSnapshotKey(owner, repo, branch);
+  const cached = branchSnapshots.get(key);
+  if (cached) return cached;
+
+  const request = loadBranchSnapshot(owner, repo, branch);
+  branchSnapshots.set(key, request);
+  void request.catch(() => {
+    if (branchSnapshots.get(key) === request) branchSnapshots.delete(key);
+  });
+  return request;
+}
+
+function putBlobCache(
+  cache: Map<string, Promise<string>>,
+  key: string,
+  value: Promise<string>,
+): void {
+  const existing = cache.get(key);
+  if (existing) cache.delete(key);
+  cache.set(key, value);
+  while (cache.size > BLOB_CACHE_LIMIT) {
+    const oldest = cache.keys().next().value;
+    if (typeof oldest !== 'string') break;
+    cache.delete(oldest);
+  }
+}
+
+function putBlobTextCache(key: string, text: string): void {
+  putBlobCache(blobTextCache, key, Promise.resolve(text));
+}
+
+function getBlobText(owner: string, repo: string, sha: string): Promise<string> {
+  const key = blobCacheKey(owner, repo, sha);
+  const cached = blobTextCache.get(key);
+  if (cached) {
+    blobTextCache.delete(key);
+    blobTextCache.set(key, cached);
+    return cached;
+  }
+
+  const request = gh<{ content: string; encoding: string }>(
+    `/repos/${owner}/${repo}/git/blobs/${sha}`,
+  ).then((blob) => {
+    if (blob.encoding !== 'base64') {
+      throw new GitHubError(`文件 ${sha} 不是 base64 编码`, 422);
+    }
+    return decodeBase64(blob.content);
+  });
+  putBlobCache(blobTextCache, key, request);
+  void request.catch(() => {
+    if (blobTextCache.get(key) === request) blobTextCache.delete(key);
+  });
+  return request;
+}
+
+function getBlobBase64(owner: string, repo: string, sha: string): Promise<string> {
+  const key = blobCacheKey(owner, repo, sha);
+  const cached = blobBase64Cache.get(key);
+  if (cached) {
+    blobBase64Cache.delete(key);
+    blobBase64Cache.set(key, cached);
+    return cached;
+  }
+
+  const request = gh<{ content: string; encoding: string }>(
+    `/repos/${owner}/${repo}/git/blobs/${sha}`,
+  ).then((blob) => {
+    if (blob.encoding !== 'base64') {
+      throw new GitHubError(`文件 ${sha} 不是 base64 编码`, 422);
+    }
+    return blob.content;
+  });
+  putBlobCache(blobBase64Cache, key, request);
+  void request.catch(() => {
+    if (blobBase64Cache.get(key) === request) blobBase64Cache.delete(key);
+  });
+  return request;
 }
 
 /** 校验令牌与仓库：成功即证明三者都对得上，顺便拿到登录身份 */
@@ -250,10 +407,8 @@ export async function verifyConnection(
 export async function getBranchHead(branch: string): Promise<RefInfo | null> {
   const { owner, repo } = adminStore.state.config;
   try {
-    const ref = await gh<{ object: { sha: string } }>(
-      `/repos/${owner}/${repo}/git/ref/heads/${encodeURIComponent(branch)}`,
-    );
-    return { sha: ref.object.sha, branch };
+    const head = await getBranchCommit(owner, repo, branch);
+    return { sha: head.headSha, branch };
   } catch (err) {
     if (err instanceof GitHubError && err.status === 404) return null;
     throw err;
@@ -262,18 +417,14 @@ export async function getBranchHead(branch: string): Promise<RefInfo | null> {
 
 /** 取分支头提交的完整文件树（recursive）；被截断时报错，避免拿到半份清单当成全部 */
 async function listTree(branch: string): Promise<TreeEntry[]> {
-  const { owner, repo } = adminStore.state.config;
-  const head = await getBranchHead(branch);
-  if (!head) throw new GitHubError(`分支 ${branch} 不存在`, 404);
-
-  const commit = await gh<{ tree: { sha: string } }>(
-    `/repos/${owner}/${repo}/git/commits/${head.sha}`,
-  );
-  const tree = await gh<{ tree: TreeEntry[]; truncated: boolean }>(
-    `/repos/${owner}/${repo}/git/trees/${commit.tree.sha}?recursive=1`,
-  );
-  if (tree.truncated) throw new GitHubError('仓库文件太多，tree 结果被截断', 422);
-  return tree.tree;
+  try {
+    return (await getBranchSnapshot(branch)).entries;
+  } catch (err) {
+    if (err instanceof GitHubError && err.status === 404) {
+      throw new GitHubError(`分支 ${branch} 不存在`, 404);
+    }
+    throw err;
+  }
 }
 
 /** 列出仓库里全部 Markdown 文章（走 tree API，一次请求拿完整清单） */
@@ -282,6 +433,21 @@ export async function listPostFiles(branch: string): Promise<TreeEntry[]> {
   return tree.filter(
     (e) => e.type === 'blob' && e.path.startsWith('src/content/posts/') && e.path.endsWith('.md'),
   );
+}
+
+/** 列出文章同级 images/ 下的直属图片，不包含子目录或其他文件类型 */
+export async function listPostImageFiles(directory: string, branch: string): Promise<TreeEntry[]> {
+  const normalizedDirectory = directory.replace(/^\/+|\/+$/g, '');
+  if (!normalizedDirectory) return [];
+
+  const tree = await listTree(branch);
+  return tree.filter((entry) => {
+    if (entry.type !== 'blob') return false;
+    const separator = entry.path.lastIndexOf('/');
+    if (separator < 0 || entry.path.slice(0, separator) !== normalizedDirectory) return false;
+    const extension = entry.path.slice(entry.path.lastIndexOf('.') + 1).toLowerCase();
+    return IMAGE_EXTENSIONS.has(extension);
+  });
 }
 
 /** 分类目录路径 → 该目录的 index.json（没有就是 null，表示这个分类还没配元数据） */
@@ -296,27 +462,55 @@ export async function listCategoryMeta(branch: string): Promise<Map<string, Tree
   return found;
 }
 
-/** 读单个文件内容；大文件走 blob API 兜底（contents API 对 >1MB 只回 encoding: none） */
-export async function getFileText(path: string, branch: string): Promise<FileText> {
+/** 读单个文件；已知 blob sha 时跳过 Contents API，直接复用有限容量的 blob 缓存 */
+export async function getFileText(
+  path: string,
+  branch: string,
+  blobSha?: string,
+): Promise<FileText> {
   const { owner, repo } = adminStore.state.config;
+  let sha = blobSha;
+
+  // 列表页已经拉过 tree 时，顺手从同一快照取 sha，不必再为单文件查 Contents。
+  if (!sha) {
+    const snapshot = branchSnapshots.get(branchSnapshotKey(owner, repo, branch));
+    if (snapshot) {
+      const entry = (await snapshot).entries.find(
+        (item) => item.path === path && item.type === 'blob',
+      );
+      sha = entry?.sha;
+    }
+  }
+
+  if (sha) return { text: await getBlobText(owner, repo, sha), sha };
+
   const res = await gh<{ content: string; encoding: string; sha: string }>(
     `/repos/${owner}/${repo}/contents/${path}?ref=${encodeURIComponent(branch)}`,
   );
 
-  if (res.encoding === 'base64' && res.content) {
-    return { text: decodeBase64(res.content), sha: res.sha };
+  if (res.encoding === 'base64') {
+    const text = decodeBase64(res.content);
+    putBlobTextCache(blobCacheKey(owner, repo, res.sha), text);
+    return { text, sha: res.sha };
   }
 
-  const blob = await gh<{ content: string; encoding: string }>(
-    `/repos/${owner}/${repo}/git/blobs/${res.sha}`,
-  );
-  return { text: decodeBase64(blob.content), sha: res.sha };
+  return { text: await getBlobText(owner, repo, res.sha), sha: res.sha };
+}
+
+/** 读取图片 blob 的原始 base64，调用方自行拼 data URL 或写入暂存队列 */
+export async function getBlobBase64ForImage(sha: string): Promise<string> {
+  const { owner, repo } = adminStore.state.config;
+  return getBlobBase64(owner, repo, sha);
 }
 
 /** 读文件，不存在时返回 null（新增文章的正常路径） */
-export async function getFileTextOrNull(path: string, branch: string): Promise<FileText | null> {
+export async function getFileTextOrNull(
+  path: string,
+  branch: string,
+  blobSha?: string,
+): Promise<FileText | null> {
   try {
-    return await getFileText(path, branch);
+    return await getFileText(path, branch, blobSha);
   } catch (err) {
     if (err instanceof GitHubError && err.status === 404) return null;
     throw err;
@@ -346,10 +540,15 @@ export async function commitStaged(
   const { owner, repo, branch } = adminStore.state.config;
   const base = `/repos/${owner}/${repo}`;
 
-  const head = await getBranchHead(branch);
-  if (!head) throw new GitHubError(`分支 ${branch} 不存在`, 404);
-
-  const headCommit = await gh<{ tree: { sha: string } }>(`${base}/git/commits/${head.sha}`);
+  let headCommit: BranchCommitSnapshot;
+  try {
+    headCommit = await requestBranchCommit(owner, repo, branch);
+  } catch (err) {
+    if (err instanceof GitHubError && err.status === 404) {
+      throw new GitHubError(`分支 ${branch} 不存在`, 404);
+    }
+    throw err;
+  }
 
   // 逐个变更建 blob；删除不需要 blob
   const writes = changes.filter((c) => c.content !== null);
@@ -357,7 +556,13 @@ export async function commitStaged(
     writes.map(async (change) => {
       const blob = await gh<{ sha: string }>(`${base}/git/blobs`, {
         method: 'POST',
-        body: { content: encodeBase64(change.content as string), encoding: 'base64' },
+        body: {
+          content:
+            change.encoding === 'base64'
+              ? (change.content as string)
+              : encodeBase64(change.content as string),
+          encoding: 'base64',
+        },
       });
       return { path: change.path, sha: blob.sha };
     }),
@@ -373,19 +578,28 @@ export async function commitStaged(
 
   const newTree = await gh<{ sha: string }>(`${base}/git/trees`, {
     method: 'POST',
-    body: { base_tree: headCommit.tree.sha, tree },
+    body: { base_tree: headCommit.treeSha, tree },
   });
 
   const commit = await gh<{ sha: string; html_url: string }>(`${base}/git/commits`, {
     method: 'POST',
-    body: { message, tree: newTree.sha, parents: [head.sha] },
+    body: { message, tree: newTree.sha, parents: [headCommit.headSha] },
   });
 
   // 带上 expected sha：这期间有人推了新提交就返回 409，不会把别人的改动顶掉
-  await gh(`${base}/git/refs/heads/${encodeURIComponent(branch)}`, {
-    method: 'PATCH',
-    body: { sha: commit.sha, force: false },
-  });
+  try {
+    await gh(`${base}/git/refs/heads/${encodeURIComponent(branch)}`, {
+      method: 'PATCH',
+      body: { sha: commit.sha, force: false },
+    });
+  } catch (err) {
+    if (err instanceof GitHubError && (err.status === 409 || err.status === 422)) {
+      throw new GitHubError('远程分支已更新，请刷新页面后重新连接并提交', 409);
+    }
+    throw err;
+  }
+
+  clearAdminGitHubSnapshotCache();
 
   return {
     commitSha: commit.sha,
