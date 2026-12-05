@@ -48,6 +48,7 @@ interface ImageLibraryItem {
   fileName: string;
   source: ImageLibrarySource;
   sourceUrl: string;
+  base64: string;
 }
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
@@ -230,6 +231,9 @@ export function initEditorPage(): Cleanup {
   let imageLibraryRequestId = 0;
   let imageLibraryTimer: number | null = null;
   let imageLibraryTarget = '';
+  let imageLibraryItems: ImageLibraryItem[] = [];
+  let imageLibraryIsLoading = false;
+  let imageLibraryEmptyMessage = '当前文章还没有图片';
   let hasLoadedCategories = false;
   let categories: EditorCategory[] = [];
   let remotePostPaths = new Set<string>();
@@ -398,6 +402,7 @@ export function initEditorPage(): Cleanup {
         fileName: pending.fileName,
         source: 'pending' as const,
         sourceUrl: pending.objectUrl,
+        base64: pending.base64,
       }));
   }
 
@@ -421,6 +426,7 @@ export function initEditorPage(): Cleanup {
         fileName,
         source: 'staged',
         sourceUrl,
+        base64: change.content,
       });
     }
     return items;
@@ -432,31 +438,89 @@ export function initEditorPage(): Cleanup {
     emptyMessage = '当前文章还没有图片',
   ): void {
     if (!imageLibraryList) return;
+    imageLibraryItems = items;
+    imageLibraryIsLoading = loading;
+    imageLibraryEmptyMessage = emptyMessage;
     imageLibraryList.textContent = '';
 
-    for (const item of items) {
-      const card = document.createElement('button');
-      card.type = 'button';
+    const referenceCounts = contentAdmin.countPostImageReferences(body?.value ?? '');
+    const coverFileName = contentAdmin.imageFileNameFromReference(image?.value ?? '');
+    const itemsByName = new Map(items.map((item) => [item.fileName, item] as const));
+    const orderedNames = contentAdmin.orderPostImageFileNames(
+      items.map((item) => item.fileName),
+      referenceCounts,
+      coverFileName,
+    );
+
+    for (const fileName of orderedNames) {
+      const item = itemsByName.get(fileName);
+      if (!item) continue;
+      const referenceCount = referenceCounts.get(fileName) ?? 0;
+      const isCover = fileName === coverFileName;
+      const card = document.createElement('div');
       card.className = 'content-image-card';
       card.dataset.repoPath = item.repoPath;
-      card.title = `插入 ${item.fileName}`;
 
       const preview = document.createElement('img');
+      preview.className = 'content-image-card-preview';
       preview.src = item.sourceUrl;
       preview.alt = imageAltText(item.fileName);
       preview.loading = 'lazy';
       preview.decoding = 'async';
 
-      const meta = document.createElement('span');
-      meta.className = 'content-image-card-meta';
+      const copy = document.createElement('div');
+      copy.className = 'content-image-card-copy';
+      const head = document.createElement('div');
+      head.className = 'content-image-card-head';
       const name = document.createElement('span');
       name.className = 'content-image-card-name';
       name.textContent = item.fileName;
+      head.appendChild(name);
+      if (isCover) {
+        const coverBadge = document.createElement('span');
+        coverBadge.className = 'content-image-cover-badge';
+        coverBadge.textContent = '本文封面';
+        head.appendChild(coverBadge);
+      }
+
+      const meta = document.createElement('div');
+      meta.className = 'content-image-card-meta';
       const source = document.createElement('span');
       source.className = 'content-image-card-source';
       source.textContent = IMAGE_SOURCE_LABELS[item.source];
-      meta.append(name, source);
-      card.append(preview, meta);
+      const references = document.createElement('span');
+      references.className = 'content-image-card-references';
+      references.textContent = `正文引用 ${referenceCount} 次`;
+      meta.append(source, references);
+
+      const actions = document.createElement('div');
+      actions.className = 'content-image-card-actions';
+      const insertButton = document.createElement('button');
+      insertButton.type = 'button';
+      insertButton.className = 'btn btn--sm btn--ghost';
+      insertButton.dataset.imageAction = 'insert';
+      insertButton.textContent = '插入正文';
+      insertButton.setAttribute('aria-label', `将 ${item.fileName} 插入正文`);
+
+      const removeButton = document.createElement('button');
+      removeButton.type = 'button';
+      removeButton.className = 'btn btn--sm content-danger-button';
+      removeButton.dataset.imageAction = 'delete';
+      removeButton.textContent = '删除';
+      removeButton.setAttribute('aria-label', `删除图片 ${item.fileName}`);
+      const removeDisabledReason = isCover
+        ? '当前作为封面，不能删除'
+        : referenceCount > 0
+          ? `正文仍引用 ${referenceCount} 次，不能删除`
+          : adminStore.state.committing
+            ? '正在提交，暂时不能删除'
+            : '';
+      removeButton.disabled = Boolean(removeDisabledReason);
+      if (removeDisabledReason) removeButton.title = removeDisabledReason;
+
+      actions.append(insertButton, removeButton);
+      copy.append(head, meta, actions);
+      card.append(preview, copy);
       imageLibraryList.appendChild(card);
     }
 
@@ -465,6 +529,10 @@ export function initEditorPage(): Cleanup {
       imageLibraryEmpty.textContent = emptyMessage;
       imageLibraryEmpty.classList.toggle('is-hidden', loading || items.length > 0);
     }
+  }
+
+  function refreshImageLibrary(): void {
+    renderImageLibrary(imageLibraryItems, imageLibraryIsLoading, imageLibraryEmptyMessage);
   }
 
   function clearImageLibraryTimer(): void {
@@ -515,33 +583,35 @@ export function initEditorPage(): Cleanup {
     renderImageLibrary(baseItems, true);
     try {
       const entries = await listPostImageFiles(directory, adminStore.state.config.branch);
-      const repositoryItems = await mapWithConcurrency(
-        entries,
-        CONTENT_READ_CONCURRENCY,
-        async (entry): Promise<ImageLibraryItem | null> => {
-          try {
-            const base64 = await getBlobBase64ForImage(entry.sha);
-            const fileName = imageFileNameOf(entry.path);
-            const sourceUrl = imageDataUrl(fileName, base64);
-            if (!sourceUrl) return null;
-            return {
-              repoPath: entry.path,
-              fileName,
-              source: 'repository',
-              sourceUrl,
-            };
-          } catch (err) {
-            console.error(`[admin-editor] 图片 ${entry.path} 读取失败`, err);
-            return null;
-          }
-        },
+      const repositoryItems = (
+        await mapWithConcurrency(
+          entries,
+          CONTENT_READ_CONCURRENCY,
+          async (entry): Promise<ImageLibraryItem | null> => {
+            try {
+              const base64 = await getBlobBase64ForImage(entry.sha);
+              const fileName = imageFileNameOf(entry.path);
+              const sourceUrl = imageDataUrl(fileName, base64);
+              if (!sourceUrl) return null;
+              return {
+                repoPath: entry.path,
+                fileName,
+                source: 'repository',
+                sourceUrl,
+                base64,
+              };
+            } catch (err) {
+              console.error(`[admin-editor] 图片 ${entry.path} 读取失败`, err);
+              return null;
+            }
+          },
+        )
+      ).filter((item): item is ImageLibraryItem => item !== null);
+      const visibleRepositoryItems = repositoryItems.filter(
+        (item) => adminStore.changeOf(item.repoPath)?.content !== null,
       );
       if (requestId !== imageLibraryRequestId || isDisposed) return;
-      const items = mergeImageLibraryItems(
-        pendingItems,
-        stagedItems,
-        repositoryItems.filter((item): item is ImageLibraryItem => item !== null),
-      );
+      const items = mergeImageLibraryItems(pendingItems, stagedItems, visibleRepositoryItems);
       renderImageLibrary(items, false);
     } catch (err) {
       if (requestId !== imageLibraryRequestId || isDisposed) return;
@@ -1284,6 +1354,7 @@ export function initEditorPage(): Cleanup {
 
   function onEditorInput(): void {
     syncNewPathState();
+    refreshImageLibrary();
     if (mode === 'preview') renderPreview();
   }
 
@@ -1332,11 +1403,71 @@ export function initEditorPage(): Cleanup {
     });
   }
 
+  function deleteImage(repoPath: string): void {
+    const item = imageLibraryItems.find((candidate) => candidate.repoPath === repoPath);
+    const fileName = item?.fileName ?? imageFileNameOf(repoPath);
+    if (!item || !fileName) return;
+    if (adminStore.state.committing) {
+      toast('正在提交，暂时不能删除图片', 'error');
+      return;
+    }
+
+    const referenceCount = contentAdmin.countPostImageReferences(body?.value ?? '').get(fileName);
+    const isCover = contentAdmin.imageFileNameFromReference(image?.value ?? '') === fileName;
+    if (isCover) {
+      toast('这张图片正在作为封面，先从封面路径移除后再删除', 'error');
+      refreshImageLibrary();
+      return;
+    }
+    if (referenceCount) {
+      toast(`正文仍引用这张图片 ${referenceCount} 次，移除引用后再删除`, 'error');
+      refreshImageLibrary();
+      return;
+    }
+
+    const pendingIndex = pendingImages.findIndex(
+      (pending) => pending.repoPath.toLowerCase() === repoPath.toLowerCase(),
+    );
+    const change = adminStore.changeOf(repoPath);
+    let message = '图片删除已暂存';
+    if (pendingIndex >= 0) {
+      const pending = pendingImages[pendingIndex];
+      URL.revokeObjectURL(pending.objectUrl);
+      pendingImages.splice(pendingIndex, 1);
+      if (change && change.content === pending.base64 && change.encoding === 'base64') {
+        adminStore.unstage(repoPath);
+      }
+      message = '待上传图片已删除';
+    } else if (change && change.content !== null) {
+      if (change.original === null) {
+        adminStore.unstage(repoPath);
+      } else {
+        adminStore.stage(repoPath, null, change.original, 'base64');
+      }
+    } else {
+      adminStore.stage(repoPath, null, item.base64, 'base64');
+    }
+
+    imageLibraryItems = imageLibraryItems.filter((candidate) => candidate.repoPath !== repoPath);
+    refreshImageLibrary();
+    toast(message);
+  }
+
   function onImageLibraryClick(event: MouseEvent): void {
     const target = event.target;
     if (!(target instanceof Element)) return;
-    const card = target.closest<HTMLButtonElement>('.content-image-card[data-repo-path]');
-    if (!card || !imageLibraryList?.contains(card)) return;
+    const action = target.closest<HTMLButtonElement>('[data-image-action]');
+    if (!action || !imageLibraryList?.contains(action)) return;
+    const card = action.closest<HTMLElement>('.content-image-card[data-repo-path]');
+    if (!card) return;
+
+    const repoPath = card.dataset.repoPath ?? '';
+    if (action.dataset.imageAction === 'delete') {
+      deleteImage(repoPath);
+      return;
+    }
+    if (action.dataset.imageAction !== 'insert') return;
+
     const fileName = imageFileNameOf(card.dataset.repoPath ?? '');
     if (!fileName) return;
     insertMarkdownBlock(

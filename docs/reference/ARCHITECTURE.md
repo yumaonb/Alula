@@ -210,7 +210,7 @@ motion 用法守两条约定：
 | `src/pages/admin/_admin/js/content-pages-utils.ts` | `src/pages/admin/_admin/js/categories-page.ts` · `src/pages/admin/_admin/js/posts-list-page.ts` · `src/pages/admin/_admin/js/editor-page.ts` | 内容管理页共用工具：DOM 查找、并发读取、列表骨架与连接状态订阅 |
 | `src/pages/admin/_admin/js/categories-page.ts` | `src/pages/admin/_admin/js/pages.ts` | 分类管理控制器：父子分类树列表与展开 / 收起、搜索、多选模式与批量栏、在指定父分类下新增、编辑弹窗、单条 / 批量删除保护与待提交队列写入 |
 | `src/pages/admin/_admin/js/posts-list-page.ts` | `src/pages/admin/_admin/js/pages.ts` | 文章列表控制器：读取文章与分类元信息，维护搜索框及筛选弹窗（搜索 / 分类树 / 标签），支持从分类页经 `category` 查询参数进入并预选分类，展示标题与摘要并提供编辑入口；选择模式支持多选及批量暂存置顶 / 取消置顶 / 隐藏 / 取消隐藏 / 删除 |
-| `src/pages/admin/_admin/js/editor-page.ts` | `src/pages/admin/_admin/js/pages.ts` | 文章发布与编辑控制器：右侧发布设置、分类下拉与新建分类弹窗、标签输入规范化、封面 / 正文图片上传、Markdown 编辑 / 预览、保存与删除暂存 |
+| `src/pages/admin/_admin/js/editor-page.ts` | `src/pages/admin/_admin/js/pages.ts` | 文章发布与编辑控制器：右侧发布设置、分类下拉与新建分类弹窗、标签输入规范化、封面 / 正文图片上传与本文图片库（引用计数、封面置顶、无引用删除）、Markdown 编辑 / 预览、保存与删除暂存 |
 | `src/pages/admin/_admin/js/data-form.ts` | `src/pages/admin/_admin/js/pages.ts` | 站点数据页共用表单控制器：按 `data-schemas.ts` 的字段声明渲染开关 / 输入 / 可增删列表，经 `ts-literal.ts` 解析与写回，文件里未声明的字段原样保留，改动暂存进待提交队列 |
 | `src/pages/admin/_admin/js/data-schemas.ts` | `src/pages/admin/_admin/js/data-form.ts` · `src/pages/admin/_admin/js/pages.ts` | 13 个数据页的表单字段声明（页面 → 文件 → 字段）；页面名是否在其中同时决定 `boot()` 是否按表单页分发 |
 | `src/pages/admin/_admin/js/ts-literal.ts` | `src/pages/admin/_admin/js/data-form.ts` | TS 字面量解析 / 序列化：只认 `export const` 的字面量值，替换也只动那段字面量，表达式导出（如 `cacheTTL = 60 * 60 * 1000`）与文件其余内容不碰 |
@@ -234,7 +234,7 @@ AdminToken 表单（owner/repo/branch/token）
 adminStore（模块级单例；令牌与连接状态只在内存，未提交队列持久化为 IndexedDB 单记录）
         │  pages.ts 读仓库 → 列出 / 读取 src/content/posts/**/*.md 与 src/data/*.ts
         ▼
-文章编辑器上传图片 → 右侧图片库按「待上传 > 已暂存 > 仓库」合并，点击插入正文
+文章编辑器上传图片 → 右侧图片库按「待上传 > 已暂存 > 仓库」合并，封面优先、其余按正文引用次数排序，点击插入正文
         │  暂存文章时图片以 base64 与 Markdown 一起调用 adminStore.stage(path, content, original, encoding)
         ▼
 编辑器 / 数据页改内容 → adminStore.stage(path, content, original)   暂存队列（可跨页累积）
@@ -254,7 +254,7 @@ src/pages/admin/_admin/js/github.ts commitStaged()
 - 更新分支引用时 `force: false`：这期间有人推了新提交会返回 409，不会把别人的改动顶掉。
 - 中文内容用 `TextEncoder`/`TextDecoder` 走 base64，避免 `btoa` 的 Latin-1 限制导致乱码。
 - 图片上传在浏览器内读成 base64，暂存队列以 `encoding: "base64"` 标记；提交时直接作为 GitHub blob 内容，不再按 UTF-8 编码。
-- 封面上传只把 `./images/...` 路径写入 frontmatter，不显示封面预览；正文上传后自动插入 Markdown。待上传图片卡和 Markdown 预览使用 object URL，右侧图片库同时展示已暂存与仓库已有图片。
+- 封面上传只把 `./images/...` 路径写入 frontmatter，不显示封面预览；正文上传后自动插入 Markdown。待上传图片和 Markdown 预览使用 object URL，右侧图片库同时展示已暂存与仓库已有图片。图片行显示正文引用次数，封面置顶并标记；封面图片和仍有正文引用的图片不能删除。
 - 提交期间 `adminStore.committing` 为真，暂存与撤销被拒绝，避免提交快照与队列不一致。
 - 站点数据页以结构化表单编辑 `src/data/` 配置：字段声明在 `src/pages/admin/_admin/js/data-schemas.ts`，表单控制器 `src/pages/admin/_admin/js/data-form.ts` 经 `src/pages/admin/_admin/js/ts-literal.ts` 解析远端文本、按表单值写回后暂存进同一队列；表单只改声明过的字段值，文件里未声明的内容原样保留，不提供删除文件。
 

@@ -44,6 +44,9 @@
   --red: #b91c1c;
   /* 错误浅底 */
   --red-soft: #fee2e2;
+  /* 封面标记的浅底与文字 */
+  --cover-bg: #fffbeb;
+  --cover-ink: #92400e;
   /* 加载骨架的静止色与流光色 */
   --skeleton: #e7ebf1;
   --skeleton-shine: #f7f9fc;

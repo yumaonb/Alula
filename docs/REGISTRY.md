@@ -52,7 +52,7 @@
 | `features/projects/components/ProjectsGrid.svelte`  | client:load |
 | `pages/admin/_admin/components/AdminChanges.svelte` | client:idle |
 
-## 全局 CSS 类（359）
+## 全局 CSS 类（364）
 
 | 类名                                   | 定义于                                                                                                                                            |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -237,9 +237,14 @@
 | `.content-filter-tree-spacer`          | `src/pages/admin/_admin/css/content-admin.css`                                                                                                    |
 | `.content-filter-tree-toggle`          | `src/pages/admin/_admin/css/content-admin.css`                                                                                                    |
 | `.content-image-card`                  | `src/pages/admin/_admin/css/content-admin.css`                                                                                                    |
+| `.content-image-card-actions`          | `src/pages/admin/_admin/css/content-admin.css`                                                                                                    |
+| `.content-image-card-copy`             | `src/pages/admin/_admin/css/content-admin.css`                                                                                                    |
+| `.content-image-card-head`             | `src/pages/admin/_admin/css/content-admin.css`                                                                                                    |
 | `.content-image-card-meta`             | `src/pages/admin/_admin/css/content-admin.css`                                                                                                    |
 | `.content-image-card-name`             | `src/pages/admin/_admin/css/content-admin.css`                                                                                                    |
+| `.content-image-card-references`       | `src/pages/admin/_admin/css/content-admin.css`                                                                                                    |
 | `.content-image-card-source`           | `src/pages/admin/_admin/css/content-admin.css`                                                                                                    |
+| `.content-image-cover-badge`           | `src/pages/admin/_admin/css/content-admin.css`                                                                                                    |
 | `.content-image-input-row`             | `src/pages/admin/_admin/css/content-admin.css`                                                                                                    |
 | `.content-image-library`               | `src/pages/admin/_admin/css/content-admin.css`                                                                                                    |
 | `.content-image-library-list`          | `src/pages/admin/_admin/css/content-admin.css`                                                                                                    |

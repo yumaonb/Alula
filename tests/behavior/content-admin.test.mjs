@@ -276,6 +276,44 @@ test('图片路径：始终跟随文章同级 images 目录并使用相对 Markd
   assert.equal(contentAdmin.imageMarkdownPath('cover-abc123.webp'), './images/cover-abc123.webp');
 });
 
+test('图片引用：合并本文 images 路径写法并统计每张图片的正文引用次数', () => {
+  const counts = contentAdmin.countPostImageReferences(`
+![封面](./images/cover.webp)
+![封面](/images/cover.webp "标题")
+![缩略图](images/card.webp)
+![重复](./images/card.webp)
+![外部](https://example.com/images/external.webp)
+![其他目录](./other/images/card.webp)
+![子目录](./images/nested/card.webp)
+`);
+  assert.equal(counts.get('cover.webp'), 2);
+  assert.equal(counts.get('card.webp'), 2);
+  assert.equal(counts.get('external.webp'), undefined);
+  assert.equal(counts.has('nested/card.webp'), false);
+});
+
+test('图片引用：封面路径归一化与正文统计使用同一文件名键', () => {
+  assert.equal(contentAdmin.imageFileNameFromReference('./images/cover.webp'), 'cover.webp');
+  assert.equal(contentAdmin.imageFileNameFromReference('/images/cover.webp'), 'cover.webp');
+  assert.equal(contentAdmin.imageFileNameFromReference('images/cover.webp'), 'cover.webp');
+  assert.equal(contentAdmin.imageFileNameFromReference('https://example.com/cover.webp'), null);
+  assert.equal(contentAdmin.imageFileNameFromReference('./images/nested/cover.webp'), null);
+});
+
+test('图片排序：封面置顶，其余按引用次数降序并按文件名稳定兜底', () => {
+  const ordered = contentAdmin.orderPostImageFileNames(
+    ['zeta.webp', 'cover.webp', 'beta.webp', 'alpha.webp'],
+    new Map([
+      ['zeta.webp', 3],
+      ['cover.webp', 0],
+      ['beta.webp', 0],
+      ['alpha.webp', 0],
+    ]),
+    'cover.webp',
+  );
+  assert.deepEqual(ordered, ['cover.webp', 'zeta.webp', 'alpha.webp', 'beta.webp']);
+});
+
 test('Markdown 安全预览：渲染常见结构并转义正文 HTML', () => {
   const html = contentAdmin.renderMarkdownPreview(`# 标题
 

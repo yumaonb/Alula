@@ -408,6 +408,63 @@ function imageMarkdownPath(imageFileName: string): string {
   return `./images/${imageFileName}`;
 }
 
+function imageFileNameFromReference(value: string): string | null {
+  let candidate = value.trim();
+  if (candidate.startsWith('<') && candidate.endsWith('>')) {
+    candidate = candidate.slice(1, -1).trim();
+  }
+  try {
+    candidate = decodeURIComponent(candidate);
+  } catch {
+    return null;
+  }
+
+  const suffixIndex = candidate.search(/[?#]/);
+  if (suffixIndex >= 0) candidate = candidate.slice(0, suffixIndex);
+  if (
+    !candidate ||
+    candidate.includes('\\') ||
+    candidate.startsWith('//') ||
+    /^[a-z][a-z0-9+.-]*:/i.test(candidate)
+  ) {
+    return null;
+  }
+
+  candidate = candidate.replace(/^\.\//, '').replace(/^\/+/, '');
+  if (!candidate.startsWith('images/')) return null;
+
+  const fileName = candidate.slice('images/'.length);
+  if (!fileName || fileName.includes('/') || !imageExtensionOf(fileName)) return null;
+  return fileName;
+}
+
+function countPostImageReferences(body: string): Map<string, number> {
+  const counts = new Map<string, number>();
+  const pattern =
+    /!\[[^\]]*\]\(\s*(?:<([^>]+)>|([^\s)]+))(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\)/g;
+  for (const match of body.matchAll(pattern)) {
+    const fileName = imageFileNameFromReference(match[1] ?? match[2] ?? '');
+    if (!fileName) continue;
+    counts.set(fileName, (counts.get(fileName) ?? 0) + 1);
+  }
+  return counts;
+}
+
+function orderPostImageFileNames(
+  fileNames: string[],
+  referenceCounts: ReadonlyMap<string, number>,
+  coverFileName: string | null,
+): string[] {
+  return [...fileNames].sort((left, right) => {
+    const coverOrder = Number(right === coverFileName) - Number(left === coverFileName);
+    if (coverOrder !== 0) return coverOrder;
+
+    const referenceOrder = (referenceCounts.get(right) ?? 0) - (referenceCounts.get(left) ?? 0);
+    if (referenceOrder !== 0) return referenceOrder;
+    return left.localeCompare(right, 'en', { numeric: true, sensitivity: 'base' });
+  });
+}
+
 function buildPostPath(category: string, fileName: string): string | null {
   const normalizedFileName = normalizePostFileName(fileName);
   if (!normalizedFileName) return null;
@@ -614,6 +671,9 @@ export const contentAdmin = {
   imageFileNameFromUpload,
   imageDirectoryOfPost,
   imageMarkdownPath,
+  imageFileNameFromReference,
+  countPostImageReferences,
+  orderPostImageFileNames,
   buildPostPath,
   serializePostMarkdown,
   markdownToPlainText,
