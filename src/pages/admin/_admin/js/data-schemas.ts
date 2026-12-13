@@ -6,7 +6,9 @@
 // 配置新增字段不需要改页面，也不会被表单丢掉。
 
 export interface DataFieldBase {
-  hint?: string;
+  tooltip?: string;
+  visibleWhen?: { key: string; value: string };
+  rerenderOnChange?: boolean;
 }
 
 export type DataField =
@@ -18,10 +20,8 @@ export type DataField =
       title?: string;
       /** 嵌套在条目内时显示的字段名（默认取 title） */
       label?: string;
-      addLabel?: string;
-      /** 记录键的显示名与说明；不写时沿用通用「键名」 */
-      keyLabel?: string;
-      keyHint?: string;
+      fixedKeys: string[];
+      summaryKey?: string;
       fields: DataField[];
     })
   | (DataFieldBase & {
@@ -31,6 +31,7 @@ export type DataField =
       /** 嵌套在条目内时显示的字段名（默认取 title） */
       label?: string;
       addLabel?: string;
+      summaryKey?: string;
       fields: DataField[];
     })
   | (DataFieldBase & {
@@ -55,6 +56,14 @@ export type DataField =
       min?: number;
       max?: number;
       step?: number;
+      slider?: boolean;
+    })
+  | (DataFieldBase & {
+      kind: 'strings';
+      key: string;
+      label: string;
+      addLabel?: string;
+      placeholder?: string;
     })
   | (DataFieldBase & { kind: 'date'; key: string; label: string })
   | (DataFieldBase & { kind: 'toggle'; key: string; label: string })
@@ -128,10 +137,8 @@ export const DATA_PAGE_SPECS: Record<string, DataPageSpec> = {
             kind: 'record',
             key: 'navConfig',
             title: '导航条目',
-            addLabel: '添加导航项',
-            hint: '顺序决定展示顺序，名称与图标可以随时调整。',
-            keyLabel: '功能标识',
-            keyHint: '用于关联功能开关与前台路由，不是跳转地址；通常不需要修改。',
+            fixedKeys: ['home', 'about', 'projects', 'posts', 'tools', 'friends', 'sponsor'],
+            summaryKey: 'label',
             fields: [
               { kind: 'text', key: 'label', label: '名称' },
               { kind: 'text', key: 'icon', label: '图标', placeholder: 'la:home' },
@@ -151,22 +158,40 @@ export const DATA_PAGE_SPECS: Record<string, DataPageSpec> = {
           {
             kind: 'object',
             key: 'background',
+            title: '背景方案',
             fields: [
               {
                 kind: 'select',
                 key: 'type',
                 label: '背景类型',
+                rerenderOnChange: true,
                 options: [
                   { value: 'css', label: 'CSS 预设' },
                   { value: 'image', label: '图片背景' },
                 ],
               },
               {
-                kind: 'text',
+                kind: 'select',
                 key: 'path',
-                label: '文件名',
-                placeholder: 'wave-dots.css / bj.jpg',
-                hint: '只填文件名，扩展名需要保留。',
+                label: '背景预设',
+                visibleWhen: { key: 'type', value: 'css' },
+                options: [
+                  { value: 'wave-dots.css', label: 'wave-dots.css' },
+                  { value: 'ocean.css', label: 'ocean.css' },
+                  { value: 'honeycomb.css', label: 'honeycomb.css' },
+                  { value: 'blueprint.css', label: 'blueprint.css' },
+                  { value: 'aurora.css', label: 'aurora.css' },
+                ],
+              },
+              {
+                kind: 'select',
+                key: 'path',
+                label: '背景图片',
+                visibleWhen: { key: 'type', value: 'image' },
+                options: [
+                  { value: 'bj.jpg', label: 'bj.jpg' },
+                  { value: 'background.jpg', label: 'background.jpg' },
+                ],
               },
               {
                 kind: 'number',
@@ -175,7 +200,8 @@ export const DATA_PAGE_SPECS: Record<string, DataPageSpec> = {
                 min: 0,
                 max: 1,
                 step: 0.05,
-                hint: '0 为不压暗；图片偏亮时适当调高。',
+                slider: true,
+                visibleWhen: { key: 'type', value: 'image' },
               },
             ],
           },
@@ -199,34 +225,45 @@ export const DATA_PAGE_SPECS: Record<string, DataPageSpec> = {
                 key: 'giscusRepo',
                 label: '数据仓库',
                 placeholder: 'owner/repo',
-                hint: '更换数据仓库时，两个 id 需要一起重配。',
               },
-              { kind: 'text', key: 'giscusRepoId', label: '仓库 id', placeholder: 'R_kg…' },
-              { kind: 'text', key: 'giscusCategoryId', label: '讨论区 id', placeholder: 'DIC_…' },
+              {
+                kind: 'text',
+                key: 'giscusRepoId',
+                label: '仓库 id',
+                placeholder: 'R_kg…',
+                tooltip: '更换数据仓库时，仓库 id 与讨论区 id 需要一起重配。',
+              },
+              {
+                kind: 'text',
+                key: 'giscusCategoryId',
+                label: '讨论区 id',
+                placeholder: 'DIC_…',
+                tooltip: '更换数据仓库时，仓库 id 与讨论区 id 需要一起重配。',
+              },
               { kind: 'text', key: 'giscusCategory', label: '讨论区名', placeholder: 'Comments' },
             ],
           },
           {
             kind: 'group',
-            title: '项目',
+            title: '项目展示',
             fields: [
               {
                 kind: 'text',
                 key: 'projectOwner',
                 label: '仓库账号',
-                hint: '项目列表与数量都取自这个账号。',
+                placeholder: 'GitHub 用户名',
               },
             ],
           },
           {
             kind: 'group',
-            title: '后台',
+            title: '后台默认仓库',
             fields: [
               {
                 kind: 'text',
                 key: 'adminRepo',
                 label: '默认连接的仓库',
-                hint: '连接令牌后也可以临时改连其他仓库。',
+                placeholder: 'owner/repo',
               },
             ],
           },
@@ -247,36 +284,50 @@ export const DATA_PAGE_SPECS: Record<string, DataPageSpec> = {
             kind: 'object',
             key: 'site',
             fields: [
-              { kind: 'text', key: 'name', label: '站点名称' },
-              { kind: 'text', key: 'domain', label: '域名', placeholder: 'example.com' },
               {
-                kind: 'text',
-                key: 'url',
-                label: '站点绝对地址',
-                placeholder: 'https://example.com',
-              },
-              { kind: 'textarea', key: 'description', label: '站点描述', rows: 2 },
-              {
-                kind: 'text',
-                key: 'footerCopyright',
-                label: '页脚版权',
-              },
-              {
-                kind: 'object',
-                key: 'contentLicense',
-                title: '内容许可',
+                kind: 'group',
+                title: '基本站点',
                 fields: [
-                  { kind: 'text', key: 'name', label: '许可名称', placeholder: 'CC BY-NC-SA 4.0' },
-                  { kind: 'text', key: 'url', label: '许可全文链接' },
+                  { kind: 'text', key: 'name', label: '站点名称' },
+                  { kind: 'text', key: 'domain', label: '域名', placeholder: 'example.com' },
+                  {
+                    kind: 'text',
+                    key: 'url',
+                    label: '站点绝对地址',
+                    placeholder: 'https://example.com',
+                  },
                 ],
               },
               {
-                kind: 'textarea',
-                key: 'footerNote',
-                label: '页脚说明',
-                rows: 2,
+                kind: 'group',
+                title: 'SEO 与语言',
+                fields: [
+                  { kind: 'textarea', key: 'description', label: '站点描述', rows: 2 },
+                  { kind: 'text', key: 'lang', label: '语言', placeholder: 'zh-CN' },
+                ],
               },
-              { kind: 'text', key: 'lang', label: '语言', placeholder: 'zh-CN' },
+              {
+                kind: 'group',
+                title: '页脚与许可',
+                fields: [
+                  { kind: 'text', key: 'footerCopyright', label: '页脚版权' },
+                  {
+                    kind: 'object',
+                    key: 'contentLicense',
+                    title: '内容许可',
+                    fields: [
+                      {
+                        kind: 'text',
+                        key: 'name',
+                        label: '许可名称',
+                        placeholder: 'CC BY-NC-SA 4.0',
+                      },
+                      { kind: 'text', key: 'url', label: '许可全文链接' },
+                    ],
+                  },
+                  { kind: 'textarea', key: 'footerNote', label: '页脚说明', rows: 2 },
+                ],
+              },
             ],
           },
         ],
@@ -324,6 +375,7 @@ export const DATA_PAGE_SPECS: Record<string, DataPageSpec> = {
             key: 'supportActions',
             title: '其它支持方式',
             addLabel: '添加支持方式',
+            summaryKey: 'title',
             fields: [
               { kind: 'text', key: 'icon', label: '图标', placeholder: 'la:star' },
               { kind: 'text', key: 'title', label: '标题' },
@@ -354,11 +406,23 @@ export const DATA_PAGE_SPECS: Record<string, DataPageSpec> = {
             key: 'quotes',
             title: '一言条目',
             addLabel: '添加一言',
-            hint: '「名称」与「出处」可留空，留空后不显示来源。',
+            summaryKey: 'text',
             fields: [
               { kind: 'textarea', key: 'text', label: '内容', rows: 3 },
-              { kind: 'text', key: 'from', label: '效应 / 名称', optional: true },
-              { kind: 'text', key: 'fromWho', label: '出处', optional: true },
+              {
+                kind: 'text',
+                key: 'from',
+                label: '效应 / 名称',
+                optional: true,
+                placeholder: '可留空',
+              },
+              {
+                kind: 'text',
+                key: 'fromWho',
+                label: '出处',
+                optional: true,
+                placeholder: '可留空',
+              },
             ],
           },
         ],
@@ -374,24 +438,31 @@ export const DATA_PAGE_SPECS: Record<string, DataPageSpec> = {
         path: 'src/data/profile.ts',
         title: '个人资料',
         schema: [
-          { kind: 'text', key: 'nickname', label: '昵称' },
-          { kind: 'text', key: 'motto', label: '座右铭' },
           {
-            kind: 'textarea',
-            key: 'intro',
-            label: '首页自我介绍',
-            rows: 6,
-            hint: '支持 HTML，换行用 <br>。',
+            kind: 'group',
+            title: '基本资料',
+            fields: [
+              { kind: 'text', key: 'nickname', label: '昵称' },
+              { kind: 'text', key: 'motto', label: '座右铭' },
+              {
+                kind: 'textarea',
+                key: 'intro',
+                label: '首页自我介绍',
+                rows: 6,
+                tooltip: '支持 HTML，换行用 <br>。',
+              },
+            ],
           },
         ],
       },
       {
         path: 'src/data/dayscounter.ts',
-        title: '计日设置',
+        title: '计日信息',
         schema: [
           {
             kind: 'object',
             key: 'daysCounterConfig',
+            title: '计日设置',
             fields: [
               { kind: 'text', key: 'label', label: '统计标签', placeholder: '入坑全栈' },
               { kind: 'date', key: 'startDate', label: '起始日期' },
@@ -413,7 +484,7 @@ export const DATA_PAGE_SPECS: Record<string, DataPageSpec> = {
             key: 'socialLinks',
             title: '联系方式',
             addLabel: '添加联系方式',
-            hint: '顺序决定展示顺序，RSS 会自动追加。',
+            summaryKey: 'label',
             fields: [
               { kind: 'text', key: 'icon', label: '图标', placeholder: 'simple-icons:github' },
               { kind: 'text', key: 'label', label: '名称' },
@@ -436,7 +507,7 @@ export const DATA_PAGE_SPECS: Record<string, DataPageSpec> = {
             key: 'timeline',
             title: '历程条目',
             addLabel: '添加条目',
-            hint: '展示时按日期自动排序。',
+            summaryKey: 'title',
             fields: [
               { kind: 'date', key: 'date', label: '日期' },
               { kind: 'text', key: 'title', label: '标题' },
@@ -459,14 +530,15 @@ export const DATA_PAGE_SPECS: Record<string, DataPageSpec> = {
             key: 'techStack',
             title: '技术类别',
             addLabel: '添加类别',
+            summaryKey: 'category',
             fields: [
               { kind: 'text', key: 'category', label: '类别' },
               {
-                kind: 'tags',
+                kind: 'strings',
                 key: 'items',
                 label: '技术',
-                placeholder: 'HTML, CSS, JavaScript',
-                hint: '用逗号分隔（中英文逗号都可以）。',
+                addLabel: '添加技术',
+                placeholder: '例如 JavaScript',
               },
             ],
           },
@@ -488,10 +560,15 @@ export const DATA_PAGE_SPECS: Record<string, DataPageSpec> = {
             key: 'friends',
             title: '友链',
             addLabel: '添加友链',
-            hint: '头像填完整图片地址。',
+            summaryKey: 'name',
             fields: [
               { kind: 'text', key: 'name', label: '名称' },
-              { kind: 'text', key: 'avatar', label: '头像地址' },
+              {
+                kind: 'text',
+                key: 'avatar',
+                label: '头像地址',
+                placeholder: 'https://example.com/avatar.webp',
+              },
               { kind: 'textarea', key: 'desc', label: '描述', rows: 2 },
               { kind: 'text', key: 'url', label: '链接' },
             ],
@@ -512,6 +589,7 @@ export const DATA_PAGE_SPECS: Record<string, DataPageSpec> = {
             key: 'toolCategories',
             title: '工具分类',
             addLabel: '添加分类',
+            summaryKey: 'title',
             fields: [
               { kind: 'text', key: 'title', label: '分类名' },
               {
@@ -519,6 +597,7 @@ export const DATA_PAGE_SPECS: Record<string, DataPageSpec> = {
                 key: 'tools',
                 label: '工具',
                 addLabel: '添加工具',
+                summaryKey: 'title',
                 fields: [
                   { kind: 'text', key: 'title', label: '名称' },
                   { kind: 'textarea', key: 'desc', label: '描述', rows: 2 },

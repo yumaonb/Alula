@@ -105,6 +105,33 @@ test('文章与分类并发读取：共享分支头，tree 只请求一次', asy
   }
 });
 
+test('清理分支快照后文章列表会重新读取远程树', async () => {
+  connect();
+  const calls = [];
+  const originalFetch = globalThis.fetch;
+  let revision = 0;
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    calls.push(url);
+    if (url.endsWith('/commits/main')) {
+      revision += 1;
+      return commitResponse(`tree-sha-${revision}`);
+    }
+    if (url.includes('/git/trees/tree-sha-')) return json({ tree: treeEntries, truncated: false });
+    throw new Error(`未处理请求：${url}`);
+  };
+
+  try {
+    await listPostFiles('main');
+    clearAdminGitHubSnapshotCache();
+    await listPostFiles('main');
+    assert.equal(calls.filter((url) => url.endsWith('/commits/main')).length, 2);
+    assert.equal(calls.filter((url) => url.includes('/git/trees/tree-sha-')).length, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test('同一 blob sha 的并发读取只请求一次，后续读取命中内存缓存', async () => {
   connect();
   const calls = [];

@@ -513,6 +513,8 @@ export function createSiteConfig(
         // 却同样点不动，必须等动画播完或点第二次，这就是「切页时侧栏点不了」的根因。
         // 关掉后不再吞掉点击；切页动画由 #swup 自身的 CSS 动画（.transition-page）承担，
         // 与原生 View Transition 无关。
+        // 让导航在页面可交互时就绪，避免空闲初始化前的点击落回整页加载。
+        loadOnIdle: false,
         native: false,
       }),
       // HTML 深度压缩（含内联 CSS/JS）；removeComments 保持 false 以保护 Svelte 水合锚点。

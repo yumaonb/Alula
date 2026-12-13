@@ -1,0 +1,138 @@
+/* admin-dashboard.css — 后台工作台概览排版
+ * 由 src/pages/admin/index.astro 引入，只服务工作台页面。 */
+
+.admin-dashboard {
+  gap: 20px;
+}
+
+.admin-dashboard-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 2px 2px;
+}
+
+.admin-dashboard-eyebrow {
+  margin-bottom: 2px;
+  color: var(--ink-muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.admin-dashboard-title {
+  color: var(--ink);
+  font-size: 1.3rem;
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+.admin-dashboard-status {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink-muted);
+  font-size: 0.75rem;
+}
+
+.admin-dashboard-status.is-connected {
+  border-color: var(--success-border);
+  background: var(--success-bg);
+  color: var(--success-ink);
+}
+
+.admin-dashboard-workspace {
+  min-width: 0;
+}
+
+.admin-dashboard-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.admin-dashboard-section-note {
+  margin-top: 3px;
+  color: var(--ink-muted);
+  font-size: 0.75rem;
+}
+
+.admin-dashboard-workspace .admin-steps {
+  max-width: 760px;
+  margin-top: 4px;
+}
+
+.admin-dashboard-workspace .admin-stats {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+}
+
+.admin-dashboard-workspace .admin-stat {
+  min-width: 0;
+  min-height: 72px;
+}
+
+.admin-dashboard-workspace .admin-stat-value {
+  overflow-wrap: anywhere;
+}
+
+.admin-dashboard-shortcuts {
+  padding-top: 2px;
+}
+
+.admin-dashboard-shortcuts .admin-dashboard-section-head {
+  margin-bottom: 8px;
+}
+
+.admin-dashboard-section-title {
+  color: var(--ink);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.admin-dashboard-shortcuts .admin-quick {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+}
+
+.admin-dashboard-shortcuts .admin-quick-item {
+  min-height: 78px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.admin-dashboard-shortcuts .admin-quick-text {
+  align-self: center;
+}
+
+.admin-dashboard-shortcuts .admin-quick-desc {
+  line-height: 1.45;
+}
+
+@media (max-width: 768px) {
+  .admin-dashboard {
+    gap: 16px;
+  }
+
+  .admin-dashboard-head {
+    align-items: flex-start;
+  }
+
+  .admin-dashboard-shortcuts .admin-quick {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-dashboard-shortcuts .admin-quick-item {
+    min-height: 68px;
+  }
+}

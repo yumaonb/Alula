@@ -5,14 +5,17 @@
 // 宽屏是常驻左侧栏；窄屏由 admin.css 变成从左侧滑出的 off-canvas 抽屉，
 // 开合由 layout 里的 #admin-drawer-toggle 控制（见 ../js/shell.ts）。
 import { Icon } from 'astro-icon/components';
+
 import { site } from '../../../../data/site';
+import { getAdminActivePath } from '../js/admin-navigation';
 
 interface NavItem {
   label: string;
   /** 有 href 的渲染成链接；父项不写 href，渲染成只管开合的按钮 */
   href?: string;
-  /** 第一级（父项与独立项）才带图标，子项不写 */
   icon?: string;
+  /** 当前页匹配用的路径；用于将多个旧路由归到同一入口 */
+  activePath?: string;
   children?: NavLink[];
 }
 
@@ -22,72 +25,55 @@ interface NavLink extends NavItem {
 }
 
 const items: NavItem[] = [
-  { href: '/admin/', label: '首页', icon: 'mdi:view-dashboard-outline' },
+  { href: '/admin/', label: '工作台', icon: 'mdi:view-dashboard-outline' },
   {
-    label: '文章管理',
-    icon: 'mdi:file-document-edit-outline',
+    label: '内容',
+    icon: 'mdi:folder-multiple-outline',
     children: [
-      { href: '/admin/posts/edit/', label: '发布文章' },
-      { href: '/admin/posts/list/', label: '管理文章' },
-      { href: '/admin/categories/', label: '管理分类' },
-    ],
-  },
-  { href: '/admin/tools/', label: '工具管理', icon: 'mdi:wrench-outline' },
-  { href: '/admin/friends/', label: '友情链接', icon: 'mdi:link' },
-  {
-    label: '个人信息',
-    icon: 'mdi:account-circle-outline',
-    children: [
-      { href: '/admin/profile/base/', label: '基础信息' },
-      { href: '/admin/profile/social/', label: '联系与社交' },
-      { href: '/admin/profile/timeline/', label: '经历时间线' },
-      { href: '/admin/profile/techstack/', label: '技术栈' },
-    ],
-  },
-  {
-    label: '网站信息',
-    icon: 'mdi:web',
-    children: [
-      { href: '/admin/info/site/', label: '站点信息' },
+      { href: '/admin/posts/list/', label: '文章列表' },
+      { href: '/admin/posts/edit/', label: '新建文章' },
+      { href: '/admin/categories/', label: '文章分类' },
+      { href: '/admin/tools/', label: '工具管理' },
+      { href: '/admin/friends/', label: '友情链接' },
       { href: '/admin/info/sponsor/', label: '赞助信息' },
       { href: '/admin/info/quotes/', label: '随机一言' },
     ],
   },
   {
-    label: '系统设置',
+    label: '站点',
+    icon: 'mdi:web',
+    children: [
+      { href: '/admin/info/site/', label: '站点信息' },
+      {
+        href: '/admin/profile/base/',
+        activePath: '/admin/profile/',
+        label: '个人资料',
+      },
+      { href: '/admin/settings/nav/', label: '导航设置' },
+      { href: '/admin/settings/background/', label: '外观' },
+    ],
+  },
+  {
+    label: '系统',
     icon: 'mdi:cog-outline',
     children: [
       { href: '/admin/settings/features/', label: '功能开关' },
-      { href: '/admin/settings/nav/', label: '导航设置' },
-      { href: '/admin/settings/background/', label: '全站背景' },
       { href: '/admin/settings/integrations/', label: '第三方服务' },
     ],
   },
 ];
 
-const current = Astro.url.pathname.replace(/\/+$/, '') || '/admin';
-
-/**
- * 只让「匹配得最长」的那一项亮，避免一个地址点亮一串。
- * /admin/posts/edit 是 /admin 的子路径、又精确匹配自己那一项，
- * 单纯按前缀判断会让两项一起亮；取最长就只留 /admin/posts/edit。
- * 分区首页（/admin）额外要求完全相等——它是所有后台页的共同前缀。
- */
-const allHrefs = items.flatMap((item) =>
-  item.children?.length ? item.children.map((child) => child.href) : item.href ? [item.href] : [],
+const navigationPaths = items.flatMap((item) =>
+  item.children?.length
+    ? item.children.map((child) => child.activePath ?? child.href)
+    : item.href
+      ? [item.activePath ?? item.href]
+      : [],
 );
-const activeHref = allHrefs
-  .filter((href) => {
-    const target = href.replace(/\/+$/, '');
-    if (target === current) return true;
-    if (target === '/admin') return false;
-    return current.startsWith(`${target}/`);
-  })
-  .sort((a, b) => b.length - a.length)[0];
-
-const isActive = (href: string) => href === activeHref;
+const activeHref = getAdminActivePath(Astro.url.pathname, navigationPaths);
+const isActive = (path: string) => path === activeHref;
 const isBranchActive = (item: NavItem) =>
-  (item.children ?? []).some((child) => isActive(child.href));
+  (item.children ?? []).some((child) => isActive(child.activePath ?? child.href));
 ---
 
 <aside class="admin-nav" id="admin-nav">
@@ -125,10 +111,11 @@ const isBranchActive = (item: NavItem) =>
                     'admin-nav-link',
                     'admin-nav-child',
                     'link-plain',
-                    isActive(child.href) && 'is-active',
+                    isActive(child.activePath ?? child.href) && 'is-active',
                   ]}
                   href={child.href}
-                  data-nav-path={child.href}
+                  data-nav-path={child.activePath ?? child.href}
+                  aria-current={isActive(child.activePath ?? child.href) ? 'page' : undefined}
                 >
                   {child.icon && <Icon is:inline name={child.icon} class="admin-nav-icon" />}
                   <span class="admin-nav-text">{child.label}</span>
@@ -145,7 +132,8 @@ const isBranchActive = (item: NavItem) =>
             item.href && isActive(item.href) && 'is-active',
           ]}
           href={item.href}
-          data-nav-path={item.href}
+          data-nav-path={item.activePath ?? item.href}
+          aria-current={item.href && isActive(item.href) ? 'page' : undefined}
         >
           {item.icon && <Icon is:inline name={item.icon} class="admin-nav-icon" />}
           <span class="admin-nav-text">{item.label}</span>

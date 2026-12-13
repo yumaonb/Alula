@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { contentAdmin } from '../../src/pages/admin/_admin/js/content-admin.ts';
+import { renderMarkdownPreview } from '../../src/pages/admin/_admin/js/markdown-preview.ts';
 
 test('frontmatter：块数组标签与常见元信息能正确拆出', () => {
   const source = `---
@@ -315,7 +316,7 @@ test('图片排序：封面置顶，其余按引用次数降序并按文件名�
 });
 
 test('Markdown 安全预览：渲染常见结构并转义正文 HTML', () => {
-  const html = contentAdmin.renderMarkdownPreview(`# 标题
+  const html = renderMarkdownPreview(`# 标题
 
 - 第一项
 - **重点**
@@ -324,19 +325,85 @@ test('Markdown 安全预览：渲染常见结构并转义正文 HTML', () => {
 
 [安全链接](https://example.com?a=1&b=2)
 `);
-  assert.match(html, /<h1>标题<\/h1>/);
-  assert.match(html, /<ul><li>第一项<\/li><li><strong>重点<\/strong><\/li><\/ul>/);
+  assert.match(html, /<h1 data-source-start="0" data-source-end="1">标题<\/h1>/);
+  assert.match(html, /<li[^>]*>第一项<\/li>/);
+  assert.match(html, /<li[^>]*><strong>重点<\/strong><\/li>/);
   assert.match(html, /&lt;script&gt;alert\(&quot;x&quot;\)&lt;\/script&gt;/);
-  assert.match(html, /<a href="https:\/\/example.com\?a=1&amp;b=2"/);
+  assert.match(
+    html,
+    /<a href="https:\/\/example.com\?a=1&amp;b=2" target="_blank" rel="noreferrer">安全链接<\/a>/,
+  );
   assert.doesNotMatch(html, /<script>/);
 });
 
 test('Markdown 预览：上传中的本文相对图片使用本地预览地址', () => {
-  const html = contentAdmin.renderMarkdownPreview(
+  const html = renderMarkdownPreview(
     '![封面](./images/cover-abc123.webp)',
     new Map([['./images/cover-abc123.webp', 'blob:local-image']]),
   );
   assert.match(html, /<img src="blob:local-image" alt="封面" class="content-preview-local-image">/);
+});
+
+test('Markdown 预览：扩展语法与源码行范围均可渲染', () => {
+  const html = renderMarkdownPreview(`| 名称 | 数量 |
+| --- | --- |
+| 文章 | 2 |
+
+- [ ] 待完成
+- [x] 已完成
+
+~~旧内容~~
+
+正文脚注[^1]
+
+[^1]: 脚注说明
+
+https://example.com
+`);
+  assert.match(html, /<table data-source-start="0" data-source-end="3">/);
+  assert.match(html, /<tr data-source-start="0" data-source-end="1">/);
+  assert.match(html, /<th>名称<\/th>/);
+  assert.match(html, /<td>文章<\/td>/);
+  assert.match(html, /class="contains-task-list"/);
+  assert.match(html, /class="task-list-item"/);
+  assert.match(html, /<input class="task-list-item-checkbox" disabled="" type="checkbox">/);
+  assert.match(html, /<s>旧内容<\/s>/);
+  assert.match(html, /<section class="footnotes">/);
+  assert.match(
+    html,
+    /<a href="https:\/\/example.com" target="_blank" rel="noreferrer">https:\/\/example.com<\/a>/,
+  );
+});
+
+test('Markdown 预览：外部链接新窗口打开，脚注与站内链接保持当前页', () => {
+  const html = renderMarkdownPreview(`[外链](https://example.com)
+
+[协议相对](//example.com/path)
+
+[站内](#fn1)
+
+[相对](./other/)
+`);
+  assert.match(html, /<a href="https:\/\/example.com" target="_blank" rel="noreferrer">外链<\/a>/);
+  assert.match(
+    html,
+    /<a href="\/\/example.com\/path" target="_blank" rel="noreferrer">协议相对<\/a>/,
+  );
+  assert.match(html, /<a href="#fn1">站内<\/a>/);
+  assert.match(html, /<a href=".\/other\/">相对<\/a>/);
+  assert.doesNotMatch(html, /href="#fn1"[^>]*target=/);
+});
+
+test('Markdown 预览：每次渲染使用独立图片来源，上次状态不会泄漏', () => {
+  const source = '![封面](./images/cover.webp)';
+  const first = renderMarkdownPreview(source, new Map([['./images/cover.webp', 'blob:first']]));
+  const second = renderMarkdownPreview(source, new Map([['./images/cover.webp', 'blob:second']]));
+  const third = renderMarkdownPreview(source);
+
+  assert.match(first, /src="blob:first"/);
+  assert.match(second, /src="blob:second"/);
+  assert.match(third, /\[图片：封面\]/);
+  assert.doesNotMatch(third, /blob:/);
 });
 
 test('文章序列化：标签在写回前统一去井号、折叠空白并去重', () => {

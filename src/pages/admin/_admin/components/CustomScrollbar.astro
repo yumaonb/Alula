@@ -6,8 +6,6 @@
 // 滑块 30px 下限在组件 CSS 与 scrollbar.ts 各写一份，必须同改
 ---
 
-<div class="scrollbar-hover-zone" id="scrollbar-hover-zone"></div>
-
 <div class="custom-scrollbar-container" id="custom-scrollbar">
   <div class="custom-scrollbar-track" id="scrollbar-track">
     <div class="custom-scrollbar-thumb" id="scrollbar-thumb"></div>
@@ -19,16 +17,6 @@
 </script>
 
 <style>
-  .scrollbar-hover-zone {
-    position: fixed;
-    right: 0;
-    top: 0;
-    width: var(--page-gutter);
-    height: 100vh;
-    z-index: 40;
-    pointer-events: auto;
-  }
-
   .custom-scrollbar-container {
     position: fixed;
     right: 0;
@@ -82,9 +70,6 @@
   }
 
   @media (max-width: 768px) {
-    .scrollbar-hover-zone {
-      display: none;
-    }
     .custom-scrollbar-container {
       display: none;
     }

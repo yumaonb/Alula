@@ -314,7 +314,15 @@ async function connect(
   viewer: AdminViewer | null,
   restoredChanges: StagedChange[] = [],
 ): Promise<void> {
-  setState({ config, connected: true, viewer });
+  setState({
+    config,
+    connected: true,
+    viewer,
+    changes: restoredChanges,
+    head: null,
+    headUrl: null,
+    committing: false,
+  });
   persistChanges(restoredChanges);
   await storageQueue;
 }

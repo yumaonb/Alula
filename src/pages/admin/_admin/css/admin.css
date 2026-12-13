@@ -566,8 +566,9 @@
   overflow: hidden;
 }
 
+/* JS 测量前保证静态展开的菜单项不会被默认高度裁切。 */
 .admin-nav-group.is-open > .admin-nav-sub {
-  max-height: var(--sub-h, 108px);
+  max-height: var(--sub-h, 100vh);
 }
 
 /* 内层：整组子项作为一个刚体，从父项底下滑出来。

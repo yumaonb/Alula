@@ -7,6 +7,7 @@
 import './css/base.css';
 import './css/elements.css';
 import './css/admin.css';
+import './css/data-admin.css';
 import { Icon } from 'astro-icon/components';
 import CustomScrollbar from './components/CustomScrollbar.astro';
 import AdminToken from './components/AdminToken.astro';
@@ -19,6 +20,13 @@ interface Props {
 }
 
 const { title = '后台' } = Astro.props;
+const profileTabs = [
+  { href: '/admin/profile/base/', label: '基础资料' },
+  { href: '/admin/profile/social/', label: '联系方式' },
+  { href: '/admin/profile/timeline/', label: '经历时间线' },
+  { href: '/admin/profile/techstack/', label: '技术栈' },
+];
+const isProfilePage = Astro.url.pathname.startsWith('/admin/profile/');
 ---
 
 <!doctype html>
@@ -57,6 +65,19 @@ const { title = '后台' } = Astro.props;
 
         <!-- transition-page：swup animationClass 的等待目标占位类（后台无转场动画，见 base.css） -->
         <main class="admin-main transition-page" id="swup">
+          {isProfilePage && (
+            <nav class="admin-profile-tabs" aria-label="个人资料">
+              {profileTabs.map((tab) => (
+                <a
+                  href={tab.href}
+                  class="admin-profile-tab"
+                  aria-current={Astro.url.pathname === tab.href ? 'page' : undefined}
+                >
+                  {tab.label}
+                </a>
+              ))}
+            </nav>
+          )}
           <slot />
         </main>
       </div>
@@ -69,6 +90,21 @@ const { title = '后台' } = Astro.props;
     <AdminChanges client:idle />
     <CustomScrollbar />
     <div class="admin-toast-stack" id="admin-toast-stack" aria-live="polite"></div>
+    <template data-data-icon="add">
+      <Icon is:inline name="mdi:plus" />
+    </template>
+    <template data-data-icon="delete">
+      <Icon is:inline name="mdi:delete-outline" />
+    </template>
+    <template data-data-icon="down">
+      <Icon is:inline name="mdi:arrow-down" />
+    </template>
+    <template data-data-icon="edit">
+      <Icon is:inline name="mdi:pencil-outline" />
+    </template>
+    <template data-data-icon="up">
+      <Icon is:inline name="mdi:arrow-up" />
+    </template>
 
     <script>
       import './js/shell-guard';

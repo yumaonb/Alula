@@ -3,7 +3,7 @@
 > 读法：任何代码改动之前先读本篇。本目录不自动加载，靠 `AGENTS.md` 的路由表按需读。
 
 Alula：Astro 5 + Svelte 5 + TypeScript 的静态个人站点，深色毛玻璃（glassmorphism）视觉，包管理器 pnpm。
-构建期生成全部页面，没有服务端；运行时的外部依赖只有 giscus 评论与 GitHub API。
+构建期生成全部页面，没有服务端；编辑器使用的 Markdown 库随前端产物打包，不增加服务端或运行时外部服务。运行时的外部依赖只有 giscus 评论与 GitHub API。
 
 ## 命令
 

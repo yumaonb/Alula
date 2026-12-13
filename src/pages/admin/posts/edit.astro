@@ -21,42 +21,71 @@ import '../_admin/css/content-admin.css';
       </button>
     </div>
 
-    <section
-      class="card content-editor-card admin-needs-conn"
-      id="admin-editor-stage"
-      aria-busy="true"
-    >
+    <section class="content-editor-card admin-needs-conn" id="admin-editor-stage" aria-busy="true">
       <header class="content-editor-head">
         <div class="content-editor-heading">
           <h2 class="content-panel-title" id="admin-editor-heading">
             新建文章
           </h2>
-          <p class="content-panel-meta" id="admin-editor-subtitle">
-            填写元信息并撰写正文
-          </p>
+          <span
+            class="content-editor-save-state"
+            id="admin-editor-save-state"
+            role="status"
+            aria-live="polite"
+          >
+            尚未保存
+          </span>
         </div>
-        <div class="content-mode-tabs" role="tablist" aria-label="编辑模式">
+        <div class="content-editor-head-actions">
+          <div class="content-mode-tabs" role="tablist" aria-label="编辑模式">
+            <button
+              class="content-mode-tab is-active"
+              id="admin-editor-mode-split"
+              type="button"
+              role="tab"
+              aria-selected="true"
+              aria-controls="admin-editor-source-panel admin-editor-preview-panel"
+            >
+              <Icon is:inline name="mdi:view-column-outline" class="btn-icon" />
+              分栏
+            </button>
+            <button
+              class="content-mode-tab"
+              id="admin-editor-mode-edit"
+              type="button"
+              role="tab"
+              aria-selected="false"
+              aria-controls="admin-editor-source-panel"
+            >
+              <Icon is:inline name="mdi:pencil-outline" class="btn-icon" />
+              编辑
+            </button>
+            <button
+              class="content-mode-tab"
+              id="admin-editor-mode-preview"
+              type="button"
+              role="tab"
+              aria-selected="false"
+              aria-controls="admin-editor-preview-panel"
+            >
+              <Icon is:inline name="mdi:eye-outline" class="btn-icon" />
+              预览
+            </button>
+          </div>
           <button
-            class="content-mode-tab is-active"
-            id="admin-editor-mode-edit"
+            class="btn content-editor-settings-toggle"
+            id="admin-editor-settings-toggle"
             type="button"
-            role="tab"
-            aria-selected="true"
-            aria-controls="admin-editor-source-panel"
+            aria-expanded="false"
+            aria-controls="admin-editor-settings"
+            title="文章设置"
           >
-            <Icon is:inline name="mdi:pencil-outline" class="btn-icon" />
-            编辑
+            <Icon is:inline name="mdi:tune-variant" class="btn-icon" />
+            设置
           </button>
-          <button
-            class="content-mode-tab"
-            id="admin-editor-mode-preview"
-            type="button"
-            role="tab"
-            aria-selected="false"
-            aria-controls="admin-editor-preview-panel"
-          >
-            <Icon is:inline name="mdi:eye-outline" class="btn-icon" />
-            预览
+          <button class="btn btn--primary" id="admin-editor-save" type="button" disabled>
+            <Icon is:inline name="mdi:content-save-outline" class="btn-icon" />
+            保存草稿
           </button>
         </div>
       </header>
@@ -73,51 +102,6 @@ import '../_admin/css/content-admin.css';
 
       <div class="content-editor-content">
         <div class="content-editor-main">
-          <div class="content-editor-section content-body-section">
-            <div
-              class="content-editor-panel"
-              id="admin-editor-source-panel"
-              role="tabpanel"
-              aria-labelledby="admin-editor-mode-edit"
-            >
-              <textarea
-                class="content-editor-body"
-                id="admin-editor-body"
-                spellcheck="false"
-                placeholder="从这里开始写 Markdown…"
-              ></textarea>
-            </div>
-
-            <div
-              class="content-editor-panel content-preview-panel is-hidden"
-              id="admin-editor-preview-panel"
-              role="tabpanel"
-              aria-labelledby="admin-editor-mode-preview"
-            >
-              <article class="content-preview-article">
-                <header class="content-preview-header">
-                  <h1 class="content-preview-title" id="admin-editor-preview-title">
-                    文章标题
-                  </h1>
-                  <div class="content-preview-meta" id="admin-editor-preview-meta"></div>
-                  <p class="content-preview-description" id="admin-editor-preview-description"></p>
-                </header>
-                <div class="content-preview-body" id="admin-editor-preview-body"></div>
-              </article>
-            </div>
-          </div>
-        </div>
-
-        <aside class="content-editor-settings" aria-labelledby="admin-editor-settings-heading">
-          <div class="content-editor-settings-head">
-            <div>
-              <h2 class="content-panel-title" id="admin-editor-settings-heading">
-                发布设置
-              </h2>
-              <p class="content-panel-meta">路径、文章信息、图片与列表可见性</p>
-            </div>
-          </div>
-
           <label class="field content-editor-title-field">
             <span class="field-label">文章标题</span>
             <input
@@ -128,47 +112,325 @@ import '../_admin/css/content-admin.css';
               autocomplete="off"
             />
           </label>
+          <p class="field-error is-hidden" id="admin-editor-error" role="alert"></p>
+          <div class="content-editor-section content-body-section">
+            <div
+              class="content-markdown-toolbar"
+              id="admin-editor-markdown-toolbar"
+              role="toolbar"
+              aria-label="Markdown 格式工具"
+            >
+              <div class="content-markdown-tool-group" role="group" aria-label="文字格式">
+                <button
+                  class="content-markdown-tool"
+                  type="button"
+                  data-markdown-command="bold"
+                  title="粗体（Ctrl/Cmd+B）"
+                  aria-label="粗体"
+                >
+                  <Icon is:inline name="mdi:format-bold" class="content-markdown-tool-icon" />
+                </button>
+                <button
+                  class="content-markdown-tool"
+                  type="button"
+                  data-markdown-command="italic"
+                  title="斜体（Ctrl/Cmd+I）"
+                  aria-label="斜体"
+                >
+                  <Icon is:inline name="mdi:format-italic" class="content-markdown-tool-icon" />
+                </button>
+                <button
+                  class="content-markdown-tool"
+                  type="button"
+                  data-markdown-command="strike"
+                  title="删除线（Ctrl/Cmd+Shift+K）"
+                  aria-label="删除线"
+                >
+                  <Icon
+                    is:inline
+                    name="mdi:format-strikethrough"
+                    class="content-markdown-tool-icon"
+                  />
+                </button>
+                <button
+                  class="content-markdown-tool"
+                  type="button"
+                  data-markdown-command="inline-code"
+                  title="行内代码"
+                  aria-label="行内代码"
+                >
+                  <Icon is:inline name="mdi:code-tags" class="content-markdown-tool-icon" />
+                </button>
+              </div>
 
-          <p class="field-error is-hidden" id="admin-editor-error"></p>
+              <span class="content-markdown-tool-divider" aria-hidden="true"></span>
 
-          <footer class="content-editor-actions">
-            <button class="btn" id="admin-editor-delete" type="button" disabled>
-              <Icon is:inline name="mdi:delete-outline" class="btn-icon" />
-              暂存删除
-            </button>
-            <button class="btn btn--primary" id="admin-editor-save" type="button" disabled>
-              <Icon is:inline name="mdi:content-save-outline" class="btn-icon" />
-              暂存文章
-            </button>
-          </footer>
+              <div class="content-markdown-tool-group" role="group" aria-label="标题与正文">
+                <button
+                  class="content-markdown-tool content-markdown-tool--label"
+                  type="button"
+                  data-markdown-command="heading"
+                  data-markdown-level="1"
+                  title="一级标题"
+                  aria-label="一级标题"
+                >
+                  H1
+                </button>
+                <button
+                  class="content-markdown-tool content-markdown-tool--label"
+                  type="button"
+                  data-markdown-command="heading"
+                  data-markdown-level="2"
+                  title="二级标题"
+                  aria-label="二级标题"
+                >
+                  H2
+                </button>
+                <button
+                  class="content-markdown-tool content-markdown-tool--label"
+                  type="button"
+                  data-markdown-command="heading"
+                  data-markdown-level="3"
+                  title="三级标题"
+                  aria-label="三级标题"
+                >
+                  H3
+                </button>
+                <button
+                  class="content-markdown-tool content-markdown-tool--label"
+                  type="button"
+                  data-markdown-command="heading"
+                  data-markdown-level="4"
+                  title="四级标题"
+                  aria-label="四级标题"
+                >
+                  H4
+                </button>
+                <button
+                  class="content-markdown-tool content-markdown-tool--label"
+                  type="button"
+                  data-markdown-command="heading"
+                  data-markdown-level="5"
+                  title="五级标题"
+                  aria-label="五级标题"
+                >
+                  H5
+                </button>
+                <button
+                  class="content-markdown-tool content-markdown-tool--label"
+                  type="button"
+                  data-markdown-command="heading"
+                  data-markdown-level="6"
+                  title="六级标题"
+                  aria-label="六级标题"
+                >
+                  H6
+                </button>
+                <button
+                  class="content-markdown-tool content-markdown-tool--label"
+                  type="button"
+                  data-markdown-command="paragraph"
+                  title="正文段落"
+                  aria-label="正文段落"
+                >
+                  P
+                </button>
+              </div>
 
+              <span class="content-markdown-tool-divider" aria-hidden="true"></span>
+
+              <div class="content-markdown-tool-group" role="group" aria-label="段落格式">
+                <button
+                  class="content-markdown-tool"
+                  type="button"
+                  data-markdown-command="quote"
+                  title="引用"
+                  aria-label="引用"
+                >
+                  <Icon is:inline name="mdi:format-quote-open" class="content-markdown-tool-icon" />
+                </button>
+                <button
+                  class="content-markdown-tool"
+                  type="button"
+                  data-markdown-command="unordered-list"
+                  title="无序列表"
+                  aria-label="无序列表"
+                >
+                  <Icon
+                    is:inline
+                    name="mdi:format-list-bulleted"
+                    class="content-markdown-tool-icon"
+                  />
+                </button>
+                <button
+                  class="content-markdown-tool"
+                  type="button"
+                  data-markdown-command="ordered-list"
+                  title="有序列表"
+                  aria-label="有序列表"
+                >
+                  <Icon
+                    is:inline
+                    name="mdi:format-list-numbered"
+                    class="content-markdown-tool-icon"
+                  />
+                </button>
+                <button
+                  class="content-markdown-tool"
+                  type="button"
+                  data-markdown-command="task-list"
+                  title="任务列表"
+                  aria-label="任务列表"
+                >
+                  <Icon
+                    is:inline
+                    name="mdi:checkbox-marked-outline"
+                    class="content-markdown-tool-icon"
+                  />
+                </button>
+              </div>
+
+              <span class="content-markdown-tool-divider" aria-hidden="true"></span>
+
+              <div class="content-markdown-tool-group" role="group" aria-label="插入内容">
+                <button
+                  class="content-markdown-tool"
+                  type="button"
+                  data-markdown-command="code-block"
+                  title="代码块"
+                  aria-label="代码块"
+                >
+                  <Icon is:inline name="mdi:code-braces" class="content-markdown-tool-icon" />
+                </button>
+                <button
+                  class="content-markdown-tool"
+                  type="button"
+                  data-markdown-command="link"
+                  title="链接"
+                  aria-label="链接"
+                >
+                  <Icon is:inline name="mdi:link-variant" class="content-markdown-tool-icon" />
+                </button>
+                <button
+                  class="content-markdown-tool"
+                  type="button"
+                  data-markdown-command="image"
+                  title="图片"
+                  aria-label="图片"
+                >
+                  <Icon is:inline name="mdi:image-outline" class="content-markdown-tool-icon" />
+                </button>
+                <button
+                  class="content-markdown-tool"
+                  type="button"
+                  data-markdown-command="table"
+                  title="表格"
+                  aria-label="表格"
+                >
+                  <Icon is:inline name="mdi:table" class="content-markdown-tool-icon" />
+                </button>
+                <button
+                  class="content-markdown-tool"
+                  type="button"
+                  data-markdown-command="horizontal-rule"
+                  title="分隔线"
+                  aria-label="分隔线"
+                >
+                  <Icon is:inline name="mdi:minus" class="content-markdown-tool-icon" />
+                </button>
+                <button
+                  class="content-markdown-tool"
+                  type="button"
+                  data-markdown-command="footnote"
+                  title="脚注"
+                  aria-label="脚注"
+                >
+                  <Icon is:inline name="mdi:note-text-outline" class="content-markdown-tool-icon" />
+                </button>
+              </div>
+            </div>
+
+            <div class="content-editor-location" aria-label="当前编辑位置">
+              <span class="content-editor-line-number">
+                第 <span id="admin-editor-line-number">1</span> 行
+              </span>
+              <code class="content-editor-line-text" id="admin-editor-line-text">
+                空行
+              </code>
+            </div>
+
+            <div class="content-editor-workbench" id="admin-editor-workbench">
+              <div
+                class="content-editor-panel"
+                id="admin-editor-source-panel"
+                role="tabpanel"
+                aria-labelledby="admin-editor-mode-split"
+              >
+                <textarea
+                  class="content-editor-body"
+                  id="admin-editor-body"
+                  spellcheck="false"
+                  placeholder="从这里开始写 Markdown…"
+                ></textarea>
+              </div>
+
+              <div
+                class="content-editor-panel content-preview-panel"
+                id="admin-editor-preview-panel"
+                role="tabpanel"
+                aria-labelledby="admin-editor-mode-preview"
+              >
+                <article class="content-preview-article">
+                  <header class="content-preview-header">
+                    <h1 class="content-preview-title" id="admin-editor-preview-title">
+                      文章标题
+                    </h1>
+                    <div class="content-preview-meta" id="admin-editor-preview-meta"></div>
+                    <p
+                      class="content-preview-description"
+                      id="admin-editor-preview-description"
+                    ></p>
+                  </header>
+                  <div class="content-preview-body" id="admin-editor-preview-body"></div>
+                </article>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <button
+          class="content-editor-settings-backdrop"
+          id="admin-editor-settings-backdrop"
+          type="button"
+          aria-label="关闭文章设置"
+          hidden
+        ></button>
+        <aside
+          class="content-editor-settings"
+          id="admin-editor-settings"
+          aria-label="文章设置"
+          hidden
+        >
           <div class="content-editor-section content-editor-path-section">
             <div class="content-editor-section-head">
               <h3 class="content-editor-section-title">发布位置</h3>
-              <p class="content-editor-section-note">文章文件路径</p>
             </div>
 
             <label class="field content-new-path-field">
               <span class="field-label">分类</span>
               <span class="content-select-action">
-                <select
-                  class="input"
-                  id="admin-editor-category-select"
-                  aria-describedby="admin-editor-category-hint"
-                >
+                <select class="input" id="admin-editor-category-select">
                   <option value="">根目录（无分类）</option>
                 </select>
-                <button
+                <a
                   class="btn btn--sm content-select-action-button"
                   id="admin-editor-category-add"
-                  type="button"
+                  href="/admin/categories/"
+                  aria-label="前往分类管理新建分类"
                 >
                   <Icon is:inline name="mdi:plus" class="btn-icon" />
                   新建
-                </button>
-              </span>
-              <span class="field-hint" id="admin-editor-category-hint">
-                选择现有分类；需要新目录时使用分类弹窗。
+                </a>
               </span>
             </label>
 
@@ -199,42 +461,11 @@ import '../_admin/css/content-admin.css';
           <div class="content-editor-section">
             <div class="content-editor-section-head">
               <h3 class="content-editor-section-title">文章信息</h3>
-              <p class="content-editor-section-note">frontmatter</p>
             </div>
             <div class="content-meta-grid">
               <label class="field">
                 <span class="field-label">日期</span>
                 <input class="input" id="admin-editor-date" type="date" />
-              </label>
-              <label class="field">
-                <span class="field-label">封面图片</span>
-                <span class="content-image-input-row">
-                  <input
-                    class="input"
-                    id="admin-editor-image"
-                    type="text"
-                    placeholder="./images/cover.webp"
-                    autocomplete="off"
-                  />
-                  <button
-                    class="btn btn--sm content-image-upload-button"
-                    id="admin-editor-image-upload"
-                    type="button"
-                  >
-                    <Icon is:inline name="mdi:upload" class="btn-icon" />
-                    上传
-                  </button>
-                  <input
-                    class="is-hidden"
-                    id="admin-editor-image-file"
-                    type="file"
-                    accept=".png,.jpg,.jpeg,.gif,.webp,.svg,image/*"
-                    data-no-dirty
-                  />
-                </span>
-                <span class="field-hint">
-                  上传后会写入当前文章同级 images/ 并自动填入封面路径。
-                </span>
               </label>
               <label class="field">
                 <span class="field-label">描述</span>
@@ -260,9 +491,63 @@ import '../_admin/css/content-admin.css';
 
           <div class="content-editor-section">
             <div class="content-editor-section-head">
-              <h3 class="content-editor-section-title">文章图片</h3>
-              <p class="content-editor-section-note">上传后插入正文，引用中的图片不能删除</p>
+              <h3 class="content-editor-section-title">封面图片</h3>
             </div>
+            <label class="field">
+              <span class="field-label">图片路径</span>
+              <span class="content-image-input-row">
+                <input
+                  class="input"
+                  id="admin-editor-image"
+                  type="text"
+                  placeholder="./images/cover.webp"
+                  autocomplete="off"
+                />
+                <button
+                  class="btn btn--sm content-image-upload-button"
+                  id="admin-editor-image-upload"
+                  type="button"
+                >
+                  <Icon is:inline name="mdi:upload" class="btn-icon" />
+                  上传
+                </button>
+                <input
+                  class="is-hidden"
+                  id="admin-editor-image-file"
+                  type="file"
+                  accept=".png,.jpg,.jpeg,.gif,.webp,.svg,image/*"
+                  data-no-dirty
+                />
+              </span>
+            </label>
+          </div>
+
+          <div class="content-editor-section">
+            <div class="content-editor-section-head">
+              <h3 class="content-editor-section-title">列表状态</h3>
+            </div>
+            <div class="content-toggle-group">
+              <label class="content-toggle">
+                <span class="content-toggle-copy">
+                  <span class="field-label">置顶</span>
+                </span>
+                <input class="switch" id="admin-editor-pinned" type="checkbox" />
+              </label>
+              <label class="content-toggle">
+                <span class="content-toggle-copy">
+                  <span class="field-label">隐藏</span>
+                  <span class="field-hint">仅通过直链访问</span>
+                </span>
+                <input class="switch" id="admin-editor-hidden" type="checkbox" />
+              </label>
+            </div>
+          </div>
+
+          <details class="content-editor-media content-editor-section">
+            <summary class="content-editor-section-head">
+              <span class="content-editor-section-title">文章图片库</span>
+              <Icon is:inline name="mdi:chevron-down" class="content-editor-media-arrow" />
+            </summary>
             <button
               class="btn content-image-library-upload"
               id="admin-editor-article-image-upload"
@@ -279,7 +564,6 @@ import '../_admin/css/content-admin.css';
               multiple
               data-no-dirty
             />
-            <p class="field-hint">上传后自动插入正文，暂存文章时图片一并暂存。</p>
             <div class="content-image-library" id="admin-editor-image-library">
               <p class="content-image-library-state" id="admin-editor-image-loading">
                 正在读取文章图片…
@@ -289,29 +573,21 @@ import '../_admin/css/content-admin.css';
               </p>
               <div class="content-image-library-list" id="admin-editor-image-list"></div>
             </div>
-          </div>
+          </details>
 
-          <div class="content-editor-section">
+          <div class="content-editor-section content-editor-danger-zone">
             <div class="content-editor-section-head">
-              <h3 class="content-editor-section-title">列表状态</h3>
-              <p class="content-editor-section-note">影响公开列表与订阅源</p>
+              <h3 class="content-editor-section-title">危险操作</h3>
             </div>
-            <div class="content-toggle-group">
-              <label class="content-toggle">
-                <span class="content-toggle-copy">
-                  <span class="field-label">置顶</span>
-                  <span class="field-hint">在文章列表中优先显示</span>
-                </span>
-                <input class="switch" id="admin-editor-pinned" type="checkbox" />
-              </label>
-              <label class="content-toggle">
-                <span class="content-toggle-copy">
-                  <span class="field-label">隐藏</span>
-                  <span class="field-hint">不出现在列表、分类、标签与订阅源中</span>
-                </span>
-                <input class="switch" id="admin-editor-hidden" type="checkbox" />
-              </label>
-            </div>
+            <button
+              class="btn content-danger-button"
+              id="admin-editor-delete"
+              type="button"
+              disabled
+            >
+              <Icon is:inline name="mdi:delete-outline" class="btn-icon" />
+              暂存删除
+            </button>
           </div>
         </aside>
       </div>
@@ -319,19 +595,20 @@ import '../_admin/css/content-admin.css';
 
     <dialog
       class="content-dialog"
-      id="admin-editor-category-add-dialog"
-      aria-labelledby="admin-editor-category-add-title"
+      id="admin-editor-markdown-dialog"
+      aria-labelledby="admin-editor-markdown-dialog-title"
     >
-      <form class="content-dialog-card" id="admin-editor-category-add-form">
+      <form class="content-dialog-card" id="admin-editor-markdown-form">
         <header class="content-dialog-head">
           <div>
-            <h2 class="content-dialog-title" id="admin-editor-category-add-title">
-              添加分类
+            <h2 class="content-dialog-title" id="admin-editor-markdown-dialog-title">
+              插入 Markdown
             </h2>
+            <p class="content-panel-meta" id="admin-editor-markdown-dialog-hint"></p>
           </div>
           <button
             class="btn btn--sm btn--ghost"
-            id="admin-editor-category-add-close"
+            id="admin-editor-markdown-close"
             type="button"
             aria-label="关闭"
             data-no-dirty
@@ -339,62 +616,76 @@ import '../_admin/css/content-admin.css';
             <Icon is:inline name="mdi:close" class="btn-icon" />
           </button>
         </header>
-        <div class="content-dialog-body">
-          <label class="field content-field--first">
-            <span class="field-label">上级分类</span>
-            <select class="input" id="admin-editor-category-add-parent" data-no-dirty>
-              <option value="">根目录</option>
-            </select>
-            <span class="field-hint">选择新分类所属的上级分类；只展示当前已有的分类。</span>
-          </label>
-          <label class="field">
-            <span class="field-label">分类目录名</span>
-            <input
-              class="input"
-              id="admin-editor-category-add-slug"
-              type="text"
-              placeholder="例如 css-grid"
-              autocomplete="off"
-              data-no-dirty
-            />
-            <span class="field-hint" id="admin-editor-category-add-slug-hint">
-              仅填写当前层级的目录名，支持小写字母、数字与连字符。
+        <div class="content-dialog-body content-markdown-dialog-body">
+          <label class="field content-field--first" data-markdown-field="text">
+            <span class="field-label" id="admin-editor-markdown-text-label">
+              文字
             </span>
-          </label>
-          <label class="field">
-            <span class="field-label">显示名</span>
             <input
               class="input"
-              id="admin-editor-category-add-name"
+              id="admin-editor-markdown-text"
               type="text"
-              placeholder="留空则使用末级目录名"
               autocomplete="off"
               data-no-dirty
             />
           </label>
-          <label class="field">
-            <span class="field-label">分类描述</span>
+          <label class="field content-field--first" data-markdown-field="url">
+            <span class="field-label">地址</span>
+            <input
+              class="input"
+              id="admin-editor-markdown-url"
+              type="text"
+              autocomplete="off"
+              data-no-dirty
+            />
+          </label>
+          <label class="field content-field--first" data-markdown-field="language">
+            <span class="field-label">代码语言</span>
+            <input
+              class="input"
+              id="admin-editor-markdown-language"
+              type="text"
+              placeholder="例如 ts、css；留空则不带语言标记"
+              autocomplete="off"
+              data-no-dirty
+            />
+          </label>
+          <label class="field content-field--first" data-markdown-field="columns">
+            <span class="field-label">列数</span>
+            <input
+              class="input"
+              id="admin-editor-markdown-columns"
+              type="number"
+              min="1"
+              max="8"
+              step="1"
+              value="3"
+              data-no-dirty
+            />
+            <span class="field-hint">支持 1 到 8 列。</span>
+          </label>
+          <label class="field content-field--first" data-markdown-field="footnote">
+            <span class="field-label">脚注内容</span>
             <textarea
               class="input content-textarea"
-              id="admin-editor-category-add-description"
+              id="admin-editor-markdown-footnote"
               rows="4"
-              placeholder="可选"
+              placeholder="输入脚注说明"
               data-no-dirty
             ></textarea>
           </label>
-          <p class="field-error is-hidden" id="admin-editor-category-add-error"></p>
         </div>
         <footer class="content-dialog-actions">
-          <button class="btn" id="admin-editor-category-add-cancel" type="button" data-no-dirty>
+          <button class="btn" id="admin-editor-markdown-cancel" type="button" data-no-dirty>
             取消
           </button>
           <button
             class="btn btn--primary"
-            id="admin-editor-category-add-save"
+            id="admin-editor-markdown-submit"
             type="submit"
             data-no-dirty
           >
-            暂存分类
+            插入
           </button>
         </footer>
       </form>

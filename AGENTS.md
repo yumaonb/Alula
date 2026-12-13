@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Alula：Astro 5 + Svelte 5 + TypeScript 的静态个人站点（深色毛玻璃风格），包管理器 pnpm。所有页面在构建期生成，没有服务端。
+Alula：Astro 5 + Svelte 5 + TypeScript 的静态个人站点（深色毛玻璃风格），包管理器 pnpm。所有页面在构建期生成，没有服务端；后台编辑器的 Markdown 库随前端产物打包，不增加服务端或运行时外部服务。
 
 ## 命令
 

@@ -5,14 +5,17 @@
   const container = document.getElementById('custom-scrollbar');
   const track = document.getElementById('scrollbar-track');
   const thumb = document.getElementById('scrollbar-thumb');
-  const hoverZone = document.getElementById('scrollbar-hover-zone');
   if (!container || !track || !thumb) return;
 
   let isDragging = false;
+  let isHoveringEdge = false;
   let startY = 0;
   let startScrollTop = 0;
   let hideTimer: ReturnType<typeof setTimeout> | undefined;
   const HIDE_DELAY = 1500;
+  const hoverWidth = Number.parseFloat(
+    getComputedStyle(document.documentElement).getPropertyValue('--page-gutter'),
+  );
 
   const hasScroll = (): boolean => document.documentElement.scrollHeight > window.innerHeight + 2;
 
@@ -90,7 +93,16 @@
   };
 
   const onMouseMove = (e: MouseEvent): void => {
-    if (!isDragging) return;
+    if (!isDragging) {
+      const isNearEdge = e.clientX >= window.innerWidth - hoverWidth;
+      if (isNearEdge === isHoveringEdge) return;
+      isHoveringEdge = isNearEdge;
+      if (isNearEdge && hasScroll()) {
+        clearTimeout(hideTimer);
+        showScrollbar();
+      } else scheduleHide();
+      return;
+    }
     const deltaY = e.clientY - startY;
     const docHeight = document.documentElement.scrollHeight - window.innerHeight;
     const trackHeight = track.clientHeight;
@@ -107,19 +119,6 @@
     thumb.classList.remove('active');
     scheduleHide();
   };
-
-  // 用不可见的悬停触发区替代全局 mousemove 监听
-  if (hoverZone) {
-    hoverZone.addEventListener('mouseenter', () => {
-      if (!isDragging && hasScroll()) {
-        clearTimeout(hideTimer);
-        showScrollbar();
-      }
-    });
-    hoverZone.addEventListener('mouseleave', () => {
-      if (!isDragging) scheduleHide();
-    });
-  }
 
   container.addEventListener('mouseenter', () => {
     if (!isDragging) {

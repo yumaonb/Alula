@@ -44,6 +44,10 @@
   --red: #b91c1c;
   /* 错误浅底 */
   --red-soft: #fee2e2;
+  /* 连接与成功状态 */
+  --success-border: #b7dfc4;
+  --success-bg: #eef8f1;
+  --success-ink: #25643a;
   /* 封面标记的浅底与文字 */
   --cover-bg: #fffbeb;
   --cover-ink: #92400e;

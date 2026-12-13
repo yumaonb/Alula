@@ -15,18 +15,6 @@ export function byId<T extends HTMLElement>(id: string): T | null {
   return document.getElementById(id) as T | null;
 }
 
-export function renderListSkeleton(list: HTMLUListElement, rows = 4): void {
-  list.textContent = '';
-  for (let index = 0; index < rows; index++) {
-    const row = document.createElement('li');
-    row.className = 'admin-skeleton-row';
-    const line = document.createElement('span');
-    line.className = 'admin-skeleton-line';
-    row.appendChild(line);
-    list.appendChild(row);
-  }
-}
-
 export async function mapWithConcurrency<T, R>(
   items: T[],
   limit: number,

@@ -1,14 +1,16 @@
 ---
-// list.astro — 后台文章列表
+// list.astro — 后台文章管理表格与筛选操作区
 // 用法：路由 /admin/posts/list/
 import { Icon } from 'astro-icon/components';
 
 import AdminLayout from '../_admin/AdminLayout.astro';
+
 import '../_admin/css/content-admin.css';
+import '../_admin/css/posts-admin.css';
 ---
 
 <AdminLayout title="文章管理">
-  <div class="admin-page" data-admin-page="posts" data-admin-title="文章管理">
+  <div class="admin-page" data-admin-page="posts" data-admin-title="文章管理" data-no-dirty>
     <div class="admin-gate">
       <Icon is:inline name="mdi:lock-outline" class="admin-gate-icon" />
       <p>
@@ -21,115 +23,190 @@ import '../_admin/css/content-admin.css';
       </button>
     </div>
 
-    <section class="card content-panel admin-needs-conn">
-      <div class="content-panel-head content-posts-head">
-        <div class="content-posts-title-row">
-          <h2 class="content-panel-title">文章列表</h2>
-          <p class="content-panel-meta" id="admin-posts-count">
-            加载中…
-          </p>
-        </div>
-        <div class="content-post-toolbar">
-          <label class="content-post-search">
-            <Icon is:inline name="mdi:magnify" class="content-post-search-icon" />
-            <input
-              class="input"
-              id="admin-posts-filter"
-              type="search"
-              placeholder="搜索标题、路径、标签或正文…"
-              aria-label="搜索文章"
-              autocomplete="off"
-              data-no-dirty
-            />
-          </label>
-          <div class="content-post-toolbar-actions">
-            <button
-              class="btn content-post-filter-button"
-              id="admin-posts-filter-open"
-              type="button"
-              aria-haspopup="dialog"
-              aria-controls="admin-posts-filter-dialog"
-            >
-              <Icon is:inline name="mdi:filter-variant" class="btn-icon" />
-              筛选
-            </button>
-            <button class="btn" id="admin-posts-multiselect" type="button" aria-pressed="false">
-              <Icon is:inline name="mdi:checkbox-multiple-marked-outline" class="btn-icon" />
-              <span id="admin-posts-multiselect-label">多选</span>
-            </button>
-            <a class="btn btn--primary link-plain" href="/admin/posts/edit/">
-              <Icon is:inline name="mdi:plus" class="btn-icon" />
-              新建文章
-            </a>
-          </div>
-        </div>
-      </div>
-      <div class="content-posts-bulk" id="admin-posts-bulk" hidden>
-        <label class="content-posts-select-all">
+    <section class="posts-admin-workspace admin-needs-conn" aria-label="文章列表">
+      <div class="posts-admin-toolbar">
+        <label class="posts-admin-search">
+          <Icon is:inline name="mdi:magnify" class="posts-admin-search-icon" />
           <input
-            class="content-post-checkbox"
-            id="admin-posts-select-all"
-            type="checkbox"
-            aria-label="全选当前筛选结果"
+            class="input posts-admin-search-input"
+            id="admin-posts-filter"
+            type="search"
+            placeholder="搜索标题、路径、标签或正文"
+            aria-label="搜索文章"
+            autocomplete="off"
             data-no-dirty
           />
-          <span>全选当前</span>
         </label>
-        <span class="content-posts-selected" id="admin-posts-selected-count" aria-live="polite">
+        <span class="posts-admin-range" id="admin-posts-range" aria-live="polite">
+          加载中…
+        </span>
+        <label class="posts-admin-control">
+          <span>状态</span>
+          <select class="input" id="admin-posts-status" data-no-dirty>
+            <option value="all">全部状态</option>
+            <option value="visible">公开</option>
+            <option value="hidden">隐藏</option>
+            <option value="staged">待提交</option>
+            <option value="deleting">待删除</option>
+            <option value="failed">读取失败</option>
+          </select>
+        </label>
+        <button
+          class="btn"
+          id="admin-posts-filter-open"
+          type="button"
+          aria-haspopup="dialog"
+          aria-controls="admin-posts-filter-dialog"
+        >
+          <Icon is:inline name="mdi:filter-variant" class="btn-icon" />
+          分类 / 标签<span id="admin-posts-filter-count"></span>
+        </button>
+        <label class="posts-admin-control">
+          <span>排序</span>
+          <select class="input" id="admin-posts-sort" data-no-dirty>
+            <option value="pinned">置顶优先，日期降序</option>
+            <option value="newest">日期：由新到旧</option>
+            <option value="oldest">日期：由旧到新</option>
+            <option value="title-asc">标题：升序</option>
+            <option value="title-desc">标题：降序</option>
+          </select>
+        </label>
+        <button class="btn btn--ghost" id="admin-posts-reset" type="button" hidden>
+          清除筛选
+        </button>
+        <a class="btn btn--primary link-plain" href="/admin/posts/edit/">
+          <Icon is:inline name="mdi:plus" class="btn-icon" />
+          新建文章
+        </a>
+        <button
+          class="btn btn--ghost posts-admin-icon-button"
+          id="admin-posts-reload"
+          type="button"
+          title="重新读取文章"
+          aria-label="重新读取文章"
+        >
+          <Icon is:inline name="mdi:refresh" class="btn-icon" />
+        </button>
+      </div>
+
+      <div class="posts-admin-bulk" id="admin-posts-bulk" hidden>
+        <span id="admin-posts-selected-count" class="posts-admin-selected-count" aria-live="polite">
           已选 0 篇
         </span>
-        <div class="content-posts-bulk-actions">
-          <button class="btn btn--sm" type="button" data-post-bulk="pin" disabled>
-            <Icon is:inline name="mdi:pin" class="btn-icon" />
+        <div class="posts-admin-bulk-actions">
+          <button class="btn btn--sm" type="button" data-post-bulk="pin">
+            <Icon is:inline name="mdi:pin-outline" class="btn-icon" />
             置顶
           </button>
-          <button class="btn btn--sm" type="button" data-post-bulk="unpin" disabled>
-            <Icon is:inline name="mdi:pin-off" class="btn-icon" />
+          <button class="btn btn--sm" type="button" data-post-bulk="unpin">
+            <Icon is:inline name="mdi:pin-off-outline" class="btn-icon" />
             取消置顶
           </button>
-          <button class="btn btn--sm" type="button" data-post-bulk="hide" disabled>
+          <button class="btn btn--sm" type="button" data-post-bulk="hide">
             <Icon is:inline name="mdi:eye-off-outline" class="btn-icon" />
             隐藏
           </button>
-          <button class="btn btn--sm" type="button" data-post-bulk="show" disabled>
+          <button class="btn btn--sm" type="button" data-post-bulk="show">
             <Icon is:inline name="mdi:eye-outline" class="btn-icon" />
             取消隐藏
           </button>
-          <button
-            class="btn btn--sm content-danger-button"
-            type="button"
-            data-post-bulk="delete"
-            disabled
-          >
+          <button class="btn btn--sm content-danger-button" type="button" data-post-bulk="delete">
             <Icon is:inline name="mdi:delete-outline" class="btn-icon" />
             删除
           </button>
         </div>
+        <button class="btn btn--sm btn--ghost" id="admin-posts-clear-selection" type="button">
+          取消选择
+        </button>
       </div>
-      <ul class="content-post-list" id="admin-posts-list">
-        <li class="admin-skeleton-row">
-          <span class="admin-skeleton-line"></span>
-        </li>
-        <li class="admin-skeleton-row">
-          <span class="admin-skeleton-line"></span>
-        </li>
-        <li class="admin-skeleton-row">
-          <span class="admin-skeleton-line"></span>
-        </li>
-      </ul>
+
+      <div class="posts-admin-table-scroll" tabindex="0" role="region" aria-label="文章列表表格">
+        <table class="posts-admin-table">
+          <caption class="posts-admin-visually-hidden">文章列表</caption>
+          <colgroup>
+            <col class="posts-admin-column-select" />
+            <col />
+            <col class="posts-admin-column-category" />
+            <col class="posts-admin-column-status" />
+            <col class="posts-admin-column-date" />
+            <col class="posts-admin-column-actions" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th scope="col" class="posts-admin-select-cell">
+                <input
+                  class="posts-admin-checkbox"
+                  id="admin-posts-select-all"
+                  type="checkbox"
+                  title="全选本页可操作的文章"
+                  aria-label="全选本页可操作的文章"
+                  data-no-dirty
+                  disabled
+                />
+              </th>
+              <th scope="col">文章</th>
+              <th scope="col">分类</th>
+              <th scope="col">状态</th>
+              <th scope="col">日期</th>
+              <th scope="col">操作</th>
+            </tr>
+          </thead>
+          <tbody id="admin-posts-list">
+            <tr>
+              <td colspan="6" class="posts-admin-empty">
+                正在读取文章…
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <footer class="posts-admin-pagination" aria-label="文章分页">
+        <label class="posts-admin-control">
+          <span>每页</span>
+          <select class="input" id="admin-posts-page-size" data-no-dirty>
+            <option value="20">20 篇</option>
+            <option value="50">50 篇</option>
+            <option value="100">100 篇</option>
+          </select>
+        </label>
+        <div class="posts-admin-page-buttons">
+          <button
+            class="btn posts-admin-icon-button"
+            id="admin-posts-previous"
+            type="button"
+            title="上一页"
+            aria-label="上一页"
+            disabled
+          >
+            <Icon is:inline name="mdi:chevron-left" class="btn-icon" />
+          </button>
+          <span id="admin-posts-page-number" class="posts-admin-page-number" aria-live="polite">
+            1 / 1
+          </span>
+          <button
+            class="btn posts-admin-icon-button"
+            id="admin-posts-next"
+            type="button"
+            title="下一页"
+            aria-label="下一页"
+            disabled
+          >
+            <Icon is:inline name="mdi:chevron-right" class="btn-icon" />
+          </button>
+        </div>
+      </footer>
 
       <dialog
-        class="content-dialog content-filter-dialog"
+        class="content-dialog"
         id="admin-posts-filter-dialog"
         aria-labelledby="admin-posts-filter-title"
       >
         <div class="content-dialog-card">
           <header class="content-dialog-head">
-            <div>
-              <h2 class="content-dialog-title" id="admin-posts-filter-title">
-                筛选文章
-              </h2>
-            </div>
+            <h2 class="content-dialog-title" id="admin-posts-filter-title">
+              筛选文章
+            </h2>
             <button
               class="btn btn--sm btn--ghost"
               id="admin-posts-filter-close"
@@ -140,47 +217,18 @@ import '../_admin/css/content-admin.css';
             </button>
           </header>
           <div class="content-dialog-body">
-            <label class="field content-field--first">
-              <span class="field-label">搜索</span>
-              <span class="content-filter-search-wrap">
-                <Icon is:inline name="mdi:magnify" class="content-post-search-icon" />
-                <input
-                  class="input"
-                  id="admin-posts-dialog-search"
-                  type="search"
-                  placeholder="搜索标题、路径、标签或正文…"
-                  autocomplete="off"
-                  data-no-dirty
-                />
-              </span>
-            </label>
-            <div class="field">
-              <span class="field-label">分类</span>
-              <div
-                class="content-filter-tree"
-                id="admin-posts-category-tree"
-                role="group"
-                aria-label="按分类筛选"
-              ></div>
-            </div>
-            <div class="field">
-              <span class="field-label">标签</span>
-              <div
-                class="content-filter-tag-list"
-                id="admin-posts-tag-filter"
-                role="group"
-                aria-label="按标签筛选"
-              ></div>
-            </div>
+            <fieldset class="posts-admin-filter-fieldset">
+              <legend>分类</legend>
+              <div id="admin-posts-category-tree" class="posts-admin-filter-tree"></div>
+            </fieldset>
+            <fieldset class="posts-admin-filter-fieldset">
+              <legend>标签</legend>
+              <div id="admin-posts-tag-filter" class="posts-admin-filter-tags"></div>
+            </fieldset>
           </div>
-          <footer class="content-dialog-actions content-filter-dialog-actions">
-            <button
-              class="btn content-filter-clear"
-              id="admin-posts-filter-clear"
-              type="button"
-              disabled
-            >
-              清除筛选
+          <footer class="content-dialog-actions">
+            <button class="btn btn--ghost" id="admin-posts-filter-clear" type="button">
+              清空
             </button>
             <button class="btn" id="admin-posts-filter-cancel" type="button">
               取消
@@ -199,16 +247,13 @@ import '../_admin/css/content-admin.css';
       >
         <div class="content-dialog-card">
           <header class="content-dialog-head">
-            <div>
-              <h2 class="content-dialog-title" id="admin-posts-delete-title">
-                确认删除
-              </h2>
-            </div>
+            <h2 class="content-dialog-title" id="admin-posts-delete-title">
+              确认删除
+            </h2>
           </header>
           <div class="content-dialog-body">
             <p class="content-delete-message" id="admin-posts-delete-summary"></p>
             <ul class="content-delete-list" id="admin-posts-delete-list"></ul>
-            <p class="hint">删除只会进入暂存队列，提交前仍可取消。</p>
           </div>
           <footer class="content-dialog-actions">
             <button class="btn" id="admin-posts-delete-cancel" type="button">
@@ -220,6 +265,24 @@ import '../_admin/css/content-admin.css';
           </footer>
         </div>
       </dialog>
+
+      <template id="admin-posts-icons">
+        <span data-post-icon="edit">
+          <Icon is:inline name="mdi:pencil-outline" class="posts-admin-row-icon" />
+        </span>
+        <span data-post-icon="more">
+          <Icon is:inline name="mdi:dots-horizontal" class="posts-admin-row-icon" />
+        </span>
+        <span data-post-icon="pin">
+          <Icon is:inline name="mdi:pin-outline" class="posts-admin-row-icon" />
+        </span>
+        <span data-post-icon="hide">
+          <Icon is:inline name="mdi:eye-off-outline" class="posts-admin-row-icon" />
+        </span>
+        <span data-post-icon="delete">
+          <Icon is:inline name="mdi:delete-outline" class="posts-admin-row-icon" />
+        </span>
+      </template>
     </section>
   </div>
 </AdminLayout>

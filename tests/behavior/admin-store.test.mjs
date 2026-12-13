@@ -227,6 +227,29 @@ test('图片暂存：base64 编码可往返，超过 localStorage 常见容量�
   assert.deepEqual(adminStore.state.changes, stored.changes);
 });
 
+test('恢复连接：快照立即进入内存队列，重新连接不会沿用旧仓库状态', async () => {
+  await connect();
+  adminStore.stage('src/content/posts/old.md', 'old draft', 'old');
+  adminStore.setHead('old-head', 'https://github.com/acme/alula/commit/old-head');
+  const restored = [{ path: 'src/content/posts/restored.md', content: 'draft', original: null }];
+
+  await adminStore.connect(config, null, restored);
+  assert.deepEqual(adminStore.state.changes, restored);
+  assert.equal(adminStore.state.head, null);
+  assert.equal(adminStore.state.headUrl, null);
+  assert.deepEqual(
+    (await storedValue())?.changes.map(({ path, content, original }) => ({
+      path,
+      content,
+      original,
+    })),
+    restored,
+  );
+
+  await adminStore.connect({ ...config, repo: 'other' }, null);
+  assert.deepEqual(adminStore.state.changes, []);
+});
+
 test('损坏、版本不符或仓库不一致的快照读取失败时直接删除', async () => {
   await connect();
   records().set(STAGED_CHANGES_STORAGE_KEY, { version: 999 });
