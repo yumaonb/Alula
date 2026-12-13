@@ -30,6 +30,38 @@ export interface CategoryMetaValue {
   isValid: boolean;
 }
 
+export function categoryCountDisplay(record: CategoryRecord): {
+  label: string;
+  description: string;
+} {
+  return {
+    label: `${record.directCount} 本级`,
+    description: `本级 ${record.directCount} 篇文章，含子分类共 ${record.totalCount} 篇`,
+  };
+}
+
+export function getCategorySelectionState(
+  selectedPaths: ReadonlySet<string>,
+  visibleSelectablePaths: readonly string[],
+): {
+  selectedCount: number;
+  selectedVisibleCount: number;
+  isAllVisibleSelected: boolean;
+  isPartiallyVisibleSelected: boolean;
+} {
+  const selectedVisibleCount = visibleSelectablePaths.filter((path) =>
+    selectedPaths.has(path),
+  ).length;
+  return {
+    selectedCount: selectedPaths.size,
+    selectedVisibleCount,
+    isAllVisibleSelected:
+      visibleSelectablePaths.length > 0 && selectedVisibleCount === visibleSelectablePaths.length,
+    isPartiallyVisibleSelected:
+      selectedVisibleCount > 0 && selectedVisibleCount < visibleSelectablePaths.length,
+  };
+}
+
 export function metaPathOf(categoryPath: string): string {
   return `${POSTS_PREFIX}${categoryPath}/index.json`;
 }
@@ -157,14 +189,24 @@ export function filterCategoryTree(
     return nodes.map((node) => ({ ...node, children: filterCategoryTree(node.children, '') }));
 
   return nodes.flatMap((node) => {
-    const meta = categoryMetaValue(node.record);
-    const matches = [node.path, meta.name, meta.description]
-      .join('\n')
-      .toLocaleLowerCase()
-      .includes(normalized);
+    const matches = categoryMatchesQuery(node.record, normalized);
     const children = filterCategoryTree(node.children, normalized);
     return matches || children.length > 0 ? [{ ...node, children }] : [];
   });
+}
+
+export function countCategoryMatches(categories: readonly CategoryRecord[], query: string): number {
+  const normalized = query.trim().toLocaleLowerCase();
+  if (!normalized) return categories.length;
+  return categories.filter((record) => categoryMatchesQuery(record, normalized)).length;
+}
+
+function categoryMatchesQuery(record: CategoryRecord, normalizedQuery: string): boolean {
+  const meta = categoryMetaValue(record);
+  return [record.path, meta.name, meta.description]
+    .join('\n')
+    .toLocaleLowerCase()
+    .includes(normalizedQuery);
 }
 
 export function deleteBlockedReason(

@@ -1,0 +1,169 @@
+---
+// AdminDataSkeleton.astro — 按数据页字段声明渲染加载骨架
+// 用法：从 src/pages/admin/friends/index.astro 引入
+import { DATA_PAGE_SPECS, type DataField } from '../js/data-schemas';
+
+interface Props {
+  page: string;
+}
+
+type SkeletonControl = 'input' | 'textarea' | 'toggle' | 'range';
+type SkeletonBlock = {
+  kind: 'fields' | 'collection' | 'strings';
+  hasTitle: boolean;
+  controls: SkeletonControl[];
+};
+
+const { page } = Astro.props;
+const fields = DATA_PAGE_SPECS[page]?.files[0]?.schema ?? [];
+
+function collectControls(items: DataField[]): SkeletonControl[] {
+  const controls: SkeletonControl[] = [];
+  const conditionalKeys = new Set<string>();
+
+  for (const field of items) {
+    if (field.kind === 'group' || field.kind === 'object') {
+      controls.push(...collectControls(field.fields));
+      continue;
+    }
+    if (field.kind === 'list' || field.kind === 'record' || field.kind === 'strings') continue;
+    if (field.visibleWhen && conditionalKeys.has(field.key)) continue;
+    if (field.visibleWhen) conditionalKeys.add(field.key);
+    if (field.kind === 'toggle') controls.push('toggle');
+    else if (field.kind === 'textarea') controls.push('textarea');
+    else if (field.kind === 'number' && field.slider) controls.push('range');
+    else controls.push('input');
+  }
+
+  return controls;
+}
+
+function buildSkeletonBlocks(items: DataField[]): SkeletonBlock[] {
+  const blocks: SkeletonBlock[] = [];
+  let controls: SkeletonControl[] = [];
+
+  function flushControls(): void {
+    if (controls.length === 0) return;
+    blocks.push({ kind: 'fields', hasTitle: false, controls });
+    controls = [];
+  }
+
+  for (const field of items) {
+    if (field.kind === 'group' || field.kind === 'object') {
+      flushControls();
+      if (field.title) {
+        blocks.push({ kind: 'fields', hasTitle: true, controls: collectControls(field.fields) });
+      } else {
+        blocks.push(...buildSkeletonBlocks(field.fields));
+      }
+      continue;
+    }
+
+    if (field.kind === 'list' || field.kind === 'record') {
+      flushControls();
+      blocks.push({ kind: 'collection', hasTitle: true, controls: [] });
+      continue;
+    }
+
+    if (field.kind === 'strings') {
+      flushControls();
+      blocks.push({ kind: 'strings', hasTitle: true, controls: [] });
+      continue;
+    }
+
+    if (field.kind === 'toggle') controls.push('toggle');
+    else if (field.kind === 'textarea') controls.push('textarea');
+    else if (field.kind === 'number' && field.slider) controls.push('range');
+    else controls.push('input');
+  }
+
+  flushControls();
+  return blocks;
+}
+
+const blocks = buildSkeletonBlocks(fields);
+const rows = [0, 1, 2];
+---
+
+<div class="admin-skeleton admin-data-skeleton" aria-hidden="true">
+  {blocks.map((block) =>
+    block.kind === 'fields' ? (
+      <section class="data-section admin-data-skeleton-section">
+        {block.hasTitle && <span class="admin-skeleton-line admin-data-skeleton-title"></span>}
+        <div class="data-field-grid">
+          {block.controls.map((control, index) =>
+            control === 'toggle' ? (
+              <div class="data-toggle admin-data-skeleton-toggle">
+                <span
+                  class:list={[
+                    'admin-skeleton-line',
+                    'admin-data-skeleton-label',
+                    index % 2 ? 'admin-skeleton-line--short' : 'admin-skeleton-line--medium',
+                  ]}
+                ></span>
+                <span class="admin-data-skeleton-switch"></span>
+              </div>
+            ) : (
+              <div class:list={['data-field', control === 'textarea' && 'data-field--wide']}>
+                <span
+                  class:list={[
+                    'admin-skeleton-line',
+                    'admin-data-skeleton-label',
+                    index % 2 ? 'admin-skeleton-line--short' : 'admin-skeleton-line--medium',
+                  ]}
+                ></span>
+                {control === 'range' ? (
+                  <span class="data-range-controls admin-data-skeleton-range">
+                    <span class="admin-data-skeleton-rail"></span>
+                    <span class="admin-skeleton-line admin-data-skeleton-control"></span>
+                  </span>
+                ) : (
+                  <span
+                    class:list={[
+                      'admin-skeleton-line',
+                      'admin-data-skeleton-control',
+                      control === 'textarea' && 'admin-data-skeleton-control--textarea',
+                    ]}
+                  ></span>
+                )}
+              </div>
+            ),
+          )}
+        </div>
+      </section>
+    ) : (
+      <section class="data-collection admin-data-skeleton-section">
+        <div class="data-collection-heading">
+          <span class="admin-skeleton-line admin-data-skeleton-title"></span>
+          <span class="admin-data-skeleton-add"></span>
+        </div>
+        {block.kind === 'collection' ? (
+          <div class="data-rows">
+            {rows.map(() => (
+              <div class="data-row admin-data-skeleton-row">
+                <div class="data-row-header">
+                  <span class="admin-data-skeleton-index"></span>
+                  <span class="admin-skeleton-line admin-data-skeleton-summary"></span>
+                  <span class="data-row-actions">
+                    <span class="admin-data-skeleton-action"></span>
+                    <span class="admin-data-skeleton-action"></span>
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          rows.slice(0, 2).map(() => (
+            <div class="data-string-row">
+              <span class="admin-skeleton-line admin-data-skeleton-control"></span>
+              <span class="data-row-actions">
+                <span class="admin-data-skeleton-action"></span>
+                <span class="admin-data-skeleton-action"></span>
+              </span>
+            </div>
+          ))
+        )}
+      </section>
+    ),
+  )}
+</div>

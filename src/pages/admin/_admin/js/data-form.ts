@@ -65,6 +65,7 @@ export function initDataForm(whenConnected: WhenConnected): Cleanup {
   const fileList = document.getElementById('admin-data-files');
   if (!root || !page || !form) return () => {};
   const dataForm = form;
+  const skeletonTemplate = dataForm.querySelector<HTMLElement>('.admin-data-skeleton');
 
   const dirtyControl = createDirtyControl(root);
   const filesByPath = new Map<string, string | null>();
@@ -93,17 +94,9 @@ export function initDataForm(whenConnected: WhenConnected): Cleanup {
 
   function renderFormSkeleton(): void {
     dataForm.setAttribute('aria-busy', 'true');
-    dataForm.textContent = '';
-    const skeleton = dataNode('div', 'admin-skeleton');
-    for (let index = 0; index < 5; index++) {
-      const row = dataNode('div', 'admin-skeleton-field');
-      row.append(
-        dataNode('span', 'admin-skeleton-line admin-skeleton-line--medium'),
-        dataNode('span', 'admin-skeleton-line'),
-      );
-      skeleton.appendChild(row);
+    if (!dataForm.querySelector('.admin-data-skeleton') && skeletonTemplate) {
+      dataForm.appendChild(skeletonTemplate.cloneNode(true));
     }
-    dataForm.appendChild(skeleton);
     renderFileSkeleton();
   }
 
@@ -152,9 +145,11 @@ export function initDataForm(whenConnected: WhenConnected): Cleanup {
     const status = dataForm.querySelector<HTMLElement>('.data-save-state');
     if (!status || !file) return;
     const staged = adminStore.changeOf(file.spec.path);
-    status.textContent = fileIsDirty(file) ? '未暂存改动' : staged ? '待提交' : '无改动';
-    status.classList.toggle('is-dirty', fileIsDirty(file));
-    status.classList.toggle('is-staged', !fileIsDirty(file) && Boolean(staged));
+    const isDirty = fileIsDirty(file);
+    status.textContent = isDirty ? '未暂存' : staged ? '待提交' : '';
+    status.hidden = !isDirty && !staged;
+    status.classList.toggle('is-dirty', isDirty);
+    status.classList.toggle('is-staged', !isDirty && Boolean(staged));
   }
 
   function renderFileList(signal: AbortSignal): void {

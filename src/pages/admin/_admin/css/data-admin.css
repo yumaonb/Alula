@@ -83,31 +83,43 @@
 }
 
 .admin-data-panel {
+  display: flex;
   width: 100%;
   min-width: 0;
+  flex-direction: column;
+  gap: 12px;
 }
 
 .data-actions {
   position: sticky;
-  top: 72px;
+  top: calc(var(--admin-topbar-h) + 10px);
   z-index: 40;
   display: flex;
   min-height: 52px;
   align-items: center;
   justify-content: flex-end;
   gap: 10px;
-  margin: 0 0 18px;
+  margin: 0;
   padding: 8px 12px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius);
   background: var(--surface);
   box-shadow: var(--shadow);
 }
 
+.data-actions .btn {
+  min-height: 36px;
+}
+
 .data-save-state {
+  min-width: 0;
+  overflow: hidden;
   margin-right: auto;
   color: var(--ink-muted);
-  font-size: 0.74rem;
+  font-size: 0.76rem;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .data-save-state.is-dirty {
@@ -121,15 +133,20 @@
 .data-section,
 .data-collection {
   min-width: 0;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
 }
 
-.data-section + .data-section,
-.data-collection + .data-section,
-.data-section + .data-collection,
-.data-collection + .data-collection {
-  margin-top: 20px;
-  padding-top: 18px;
-  border-top: 1px solid var(--border);
+.data-section .data-section,
+.data-section .data-collection,
+.data-collection .data-section,
+.data-collection .data-collection {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
 
 .data-section-title {
@@ -137,14 +154,112 @@
   color: var(--ink);
   font-size: 0.9rem;
   font-weight: 700;
+  line-height: 1.4;
+}
+
+.admin-data-skeleton {
+  gap: 12px;
+}
+
+.admin-data-skeleton-section {
+  gap: 14px;
+}
+
+.admin-data-skeleton-title {
+  width: min(220px, 42%);
+  height: 13px;
+}
+
+.admin-data-skeleton .data-field-grid {
+  gap: 16px 18px;
+}
+
+.admin-data-skeleton .data-field {
+  gap: 7px;
+}
+
+.admin-data-skeleton-label {
+  height: 9px;
+}
+
+.admin-data-skeleton-control {
+  width: 100%;
+  height: 36px;
+  border-radius: var(--radius-sm);
+}
+
+.admin-data-skeleton-control--textarea {
+  height: 84px;
+}
+
+.admin-data-skeleton-range {
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr) 88px;
+}
+
+.admin-data-skeleton-rail {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--skeleton);
+}
+
+.admin-data-skeleton-toggle {
+  padding: 8px 12px;
+}
+
+.admin-data-skeleton-switch,
+.admin-data-skeleton-add,
+.admin-data-skeleton-action {
+  display: block;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  background: var(--skeleton);
+}
+
+.admin-data-skeleton-switch {
+  width: 34px;
+  height: 20px;
+}
+
+.admin-data-skeleton-add {
+  width: 72px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+}
+
+.admin-data-skeleton-section .data-rows {
+  margin-top: 12px;
+}
+
+.admin-data-skeleton-index {
+  width: 24px;
+  aspect-ratio: 1;
+  border-radius: 999px;
+  background: var(--skeleton);
+}
+
+.admin-data-skeleton-summary {
+  width: min(280px, 64%);
+  height: 11px;
+}
+
+.admin-data-skeleton-action {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-sm);
+}
+
+.admin-data-skeleton-section .data-string-row {
+  margin-top: 8px;
 }
 
 .data-fields {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 14px;
-  margin-top: 12px;
+  gap: 12px;
+  margin-top: 14px;
 }
 
 .data-fields > .data-field-grid:first-child,
@@ -152,18 +267,22 @@
   margin-top: 0;
 }
 
+.admin-data-panel > .data-fields {
+  margin-top: 0;
+}
+
 .data-field-grid {
   display: grid;
   min-width: 0;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px 20px;
+  gap: 12px 18px;
 }
 
 .data-field {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
   color: var(--ink);
   font-size: 0.78rem;
   font-weight: 600;
@@ -175,7 +294,14 @@
 
 .data-field > .input {
   width: 100%;
+  min-height: 36px;
   font-weight: 400;
+}
+
+.data-field > textarea.input {
+  min-height: 84px;
+  line-height: 1.55;
+  resize: vertical;
 }
 
 .data-field-label {
@@ -184,14 +310,17 @@
 
 .data-toggle {
   display: grid;
-  min-height: 44px;
+  min-height: 48px;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 4px 16px;
-  padding: 8px 0;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel-bg);
   color: var(--ink);
   font-size: 0.8rem;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .data-toggle .switch {
@@ -214,6 +343,7 @@
 .data-collection-heading {
   display: flex;
   min-width: 0;
+  min-height: 38px;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -233,17 +363,17 @@
 
 .data-row {
   min-width: 0;
-  border-bottom: 1px solid var(--border);
+  border-top: 1px solid var(--border);
 }
 
 .data-row-header {
   display: grid;
   min-width: 0;
-  min-height: 42px;
+  min-height: 44px;
   grid-template-columns: 32px minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
-  padding: 4px 2px;
+  padding: 4px;
 }
 
 .data-row-index {
@@ -259,7 +389,7 @@
 .data-row-summary {
   display: flex;
   min-width: 0;
-  min-height: 32px;
+  min-height: 36px;
   align-items: center;
   justify-content: flex-start;
   gap: 7px;
@@ -322,9 +452,9 @@
 
 .data-icon-button {
   display: inline-grid;
-  width: 32px;
-  height: 32px;
-  flex: 0 0 32px;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
   place-items: center;
   padding: 0;
 }
@@ -373,6 +503,11 @@
 }
 
 @media (max-width: 768px) {
+  .data-section,
+  .data-collection {
+    padding: 14px;
+  }
+
   .admin-profile-tabs {
     margin: 0 -14px;
     padding: 0 8px;
@@ -386,13 +521,13 @@
 
   .data-field-grid {
     grid-template-columns: minmax(0, 1fr);
-    gap: 14px;
+    gap: 12px;
   }
 
   .data-row-header {
     grid-template-columns: 28px minmax(0, 1fr);
     gap: 6px;
-    padding: 6px;
+    padding: 4px;
   }
 
   .data-row-actions {
@@ -404,13 +539,36 @@
     padding: 10px 4px 14px 28px;
   }
 
+  .admin-data-skeleton-section {
+    padding: 14px;
+  }
+
+  .admin-data-skeleton .data-field-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .admin-data-skeleton-range {
+    grid-template-columns: minmax(0, 1fr) 72px;
+  }
+
   .data-actions {
-    align-items: stretch;
-    flex-direction: column;
-    gap: 10px;
+    min-height: 56px;
+    gap: 8px;
+    padding: 7px 8px;
+  }
+
+  .data-actions .btn {
+    min-height: 40px;
+    padding-right: 12px;
+    padding-left: 12px;
   }
 
   .data-save-state {
-    margin-right: 0;
+    flex: 1 1 auto;
+  }
+
+  .data-toggle {
+    min-height: 44px;
   }
 }

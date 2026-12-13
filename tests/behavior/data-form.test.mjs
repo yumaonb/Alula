@@ -65,6 +65,39 @@ test('所有声明的数据页都能按 schema 解析并通过原值序列化', 
   }
 });
 
+test('结构化数据页骨架由 schema 驱动并覆盖字段与集合', async () => {
+  const skeleton = await readRepositoryFile(
+    'src/pages/admin/_admin/components/AdminDataSkeleton.astro',
+  );
+
+  assert.match(skeleton, /DATA_PAGE_SPECS\[page\]/);
+  assert.match(skeleton, /field\.kind === 'list' \|\| field\.kind === 'record'/);
+  assert.match(skeleton, /control === 'toggle'/);
+  assert.match(skeleton, /admin-data-skeleton-row/);
+});
+
+test('赞助信息按业务分类分组，嵌套配置使用无卡片的小节', async () => {
+  const sponsorSchema = DATA_PAGE_SPECS['info-sponsor'].files[0].schema;
+  assert.deepEqual(
+    sponsorSchema.map((field) => field.title),
+    ['主赞助入口', '赞助名单入口', '其它支持方式'],
+  );
+
+  const styles = await readRepositoryFile('src/pages/admin/_admin/css/data-admin.css');
+  assert.ok(styles.includes('background: var(--surface);'));
+  assert.ok(styles.includes('.data-section .data-section'));
+  assert.ok(styles.includes('background: transparent;'));
+});
+
+test('集合项分隔线位于条目顶部', async () => {
+  const styles = await readRepositoryFile('src/pages/admin/_admin/css/data-admin.css');
+  const rowStyles = styles.match(/\.data-row\s*\{([^}]*)\}/)?.[1];
+
+  assert.ok(rowStyles);
+  assert.match(rowStyles, /border-top:\s*1px solid var\(--border\);/);
+  assert.doesNotMatch(rowStyles, /border-bottom:/);
+});
+
 test('集合添加与删除都进入 dirty 状态，恢复原值后回到 clean', async () => {
   const spec = DATA_PAGE_SPECS.friends.files[0];
   const source = await readRepositoryFile(spec.path);

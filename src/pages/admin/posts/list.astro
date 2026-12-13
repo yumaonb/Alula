@@ -25,68 +25,75 @@ import '../_admin/css/posts-admin.css';
 
     <section class="posts-admin-workspace admin-needs-conn" aria-label="文章列表">
       <div class="posts-admin-toolbar">
-        <label class="posts-admin-search">
-          <Icon is:inline name="mdi:magnify" class="posts-admin-search-icon" />
-          <input
-            class="input posts-admin-search-input"
-            id="admin-posts-filter"
-            type="search"
-            placeholder="搜索标题、路径、标签或正文"
-            aria-label="搜索文章"
-            autocomplete="off"
-            data-no-dirty
-          />
-        </label>
-        <span class="posts-admin-range" id="admin-posts-range" aria-live="polite">
-          加载中…
-        </span>
-        <label class="posts-admin-control">
-          <span>状态</span>
-          <select class="input" id="admin-posts-status" data-no-dirty>
-            <option value="all">全部状态</option>
-            <option value="visible">公开</option>
-            <option value="hidden">隐藏</option>
-            <option value="staged">待提交</option>
-            <option value="deleting">待删除</option>
-            <option value="failed">读取失败</option>
-          </select>
-        </label>
-        <button
-          class="btn"
-          id="admin-posts-filter-open"
-          type="button"
-          aria-haspopup="dialog"
-          aria-controls="admin-posts-filter-dialog"
-        >
-          <Icon is:inline name="mdi:filter-variant" class="btn-icon" />
-          分类 / 标签<span id="admin-posts-filter-count"></span>
-        </button>
-        <label class="posts-admin-control">
-          <span>排序</span>
-          <select class="input" id="admin-posts-sort" data-no-dirty>
-            <option value="pinned">置顶优先，日期降序</option>
-            <option value="newest">日期：由新到旧</option>
-            <option value="oldest">日期：由旧到新</option>
-            <option value="title-asc">标题：升序</option>
-            <option value="title-desc">标题：降序</option>
-          </select>
-        </label>
-        <button class="btn btn--ghost" id="admin-posts-reset" type="button" hidden>
-          清除筛选
-        </button>
-        <a class="btn btn--primary link-plain" href="/admin/posts/edit/">
-          <Icon is:inline name="mdi:plus" class="btn-icon" />
-          新建文章
-        </a>
-        <button
-          class="btn btn--ghost posts-admin-icon-button"
-          id="admin-posts-reload"
-          type="button"
-          title="重新读取文章"
-          aria-label="重新读取文章"
-        >
-          <Icon is:inline name="mdi:refresh" class="btn-icon" />
-        </button>
+        <div class="posts-admin-toolbar-main">
+          <label class="posts-admin-search">
+            <Icon is:inline name="mdi:magnify" class="posts-admin-search-icon" />
+            <input
+              class="input posts-admin-search-input"
+              id="admin-posts-filter"
+              type="search"
+              placeholder="搜索标题、路径、标签或正文"
+              aria-label="搜索文章"
+              autocomplete="off"
+              data-no-dirty
+            />
+          </label>
+          <span class="posts-admin-range" id="admin-posts-range" aria-live="polite">
+            加载中…
+          </span>
+          <div class="posts-admin-page-actions">
+            <a class="btn btn--primary link-plain" href="/admin/posts/edit/">
+              <Icon is:inline name="mdi:plus" class="btn-icon" />
+              新建文章
+            </a>
+            <button
+              class="btn btn--ghost posts-admin-icon-button"
+              id="admin-posts-reload"
+              type="button"
+              title="重新读取文章"
+              aria-label="重新读取文章"
+            >
+              <Icon is:inline name="mdi:refresh" class="btn-icon" />
+            </button>
+          </div>
+        </div>
+
+        <div class="posts-admin-toolbar-filters">
+          <label class="posts-admin-control">
+            <span>状态</span>
+            <select class="input" id="admin-posts-status" data-no-dirty>
+              <option value="all">全部状态</option>
+              <option value="visible">公开</option>
+              <option value="hidden">隐藏</option>
+              <option value="staged">待提交</option>
+              <option value="deleting">待删除</option>
+              <option value="failed">读取失败</option>
+            </select>
+          </label>
+          <button
+            class="btn"
+            id="admin-posts-filter-open"
+            type="button"
+            aria-haspopup="dialog"
+            aria-controls="admin-posts-filter-dialog"
+          >
+            <Icon is:inline name="mdi:filter-variant" class="btn-icon" />
+            分类 / 标签<span id="admin-posts-filter-count"></span>
+          </button>
+          <label class="posts-admin-control">
+            <span>排序</span>
+            <select class="input" id="admin-posts-sort" data-no-dirty>
+              <option value="pinned">置顶优先，日期降序</option>
+              <option value="newest">日期：由新到旧</option>
+              <option value="oldest">日期：由旧到新</option>
+              <option value="title-asc">标题：升序</option>
+              <option value="title-desc">标题：降序</option>
+            </select>
+          </label>
+          <button class="btn btn--ghost" id="admin-posts-reset" type="button" hidden>
+            清除筛选
+          </button>
+        </div>
       </div>
 
       <div class="posts-admin-bulk" id="admin-posts-bulk" hidden>
@@ -145,21 +152,128 @@ import '../_admin/css/posts-admin.css';
                 />
               </th>
               <th scope="col">文章</th>
-              <th scope="col">分类</th>
+              <th scope="col" class="posts-admin-category-heading">
+                分类
+              </th>
               <th scope="col">状态</th>
-              <th scope="col">日期</th>
+              <th scope="col" class="posts-admin-date-heading">
+                日期
+              </th>
               <th scope="col">操作</th>
             </tr>
           </thead>
           <tbody id="admin-posts-list">
-            <tr>
-              <td colspan="6" class="posts-admin-empty">
-                正在读取文章…
+            <tr class="posts-admin-skeleton-row" aria-hidden="true">
+              <td class="posts-admin-select-cell">
+                <span class="posts-admin-skeleton-check"></span>
+              </td>
+              <th scope="row" class="posts-admin-title-cell">
+                <span class="admin-skeleton-line posts-admin-skeleton-title"></span>
+                <span class="admin-skeleton-line posts-admin-skeleton-path"></span>
+              </th>
+              <td>
+                <span class="admin-skeleton-line posts-admin-skeleton-category"></span>
+              </td>
+              <td>
+                <span class="admin-skeleton-line posts-admin-skeleton-status"></span>
+              </td>
+              <td class="posts-admin-date-cell">
+                <span class="admin-skeleton-line posts-admin-skeleton-date"></span>
+              </td>
+              <td>
+                <span class="posts-admin-skeleton-action"></span>
+              </td>
+            </tr>
+            <tr class="posts-admin-skeleton-row" aria-hidden="true">
+              <td class="posts-admin-select-cell">
+                <span class="posts-admin-skeleton-check"></span>
+              </td>
+              <th scope="row" class="posts-admin-title-cell">
+                <span class="admin-skeleton-line posts-admin-skeleton-title"></span>
+                <span class="admin-skeleton-line posts-admin-skeleton-path"></span>
+              </th>
+              <td>
+                <span class="admin-skeleton-line posts-admin-skeleton-category"></span>
+              </td>
+              <td>
+                <span class="admin-skeleton-line posts-admin-skeleton-status"></span>
+              </td>
+              <td class="posts-admin-date-cell">
+                <span class="admin-skeleton-line posts-admin-skeleton-date"></span>
+              </td>
+              <td>
+                <span class="posts-admin-skeleton-action"></span>
+              </td>
+            </tr>
+            <tr class="posts-admin-skeleton-row" aria-hidden="true">
+              <td class="posts-admin-select-cell">
+                <span class="posts-admin-skeleton-check"></span>
+              </td>
+              <th scope="row" class="posts-admin-title-cell">
+                <span class="admin-skeleton-line posts-admin-skeleton-title"></span>
+                <span class="admin-skeleton-line posts-admin-skeleton-path"></span>
+              </th>
+              <td>
+                <span class="admin-skeleton-line posts-admin-skeleton-category"></span>
+              </td>
+              <td>
+                <span class="admin-skeleton-line posts-admin-skeleton-status"></span>
+              </td>
+              <td class="posts-admin-date-cell">
+                <span class="admin-skeleton-line posts-admin-skeleton-date"></span>
+              </td>
+              <td>
+                <span class="posts-admin-skeleton-action"></span>
+              </td>
+            </tr>
+            <tr class="posts-admin-skeleton-row" aria-hidden="true">
+              <td class="posts-admin-select-cell">
+                <span class="posts-admin-skeleton-check"></span>
+              </td>
+              <th scope="row" class="posts-admin-title-cell">
+                <span class="admin-skeleton-line posts-admin-skeleton-title"></span>
+                <span class="admin-skeleton-line posts-admin-skeleton-path"></span>
+              </th>
+              <td>
+                <span class="admin-skeleton-line posts-admin-skeleton-category"></span>
+              </td>
+              <td>
+                <span class="admin-skeleton-line posts-admin-skeleton-status"></span>
+              </td>
+              <td class="posts-admin-date-cell">
+                <span class="admin-skeleton-line posts-admin-skeleton-date"></span>
+              </td>
+              <td>
+                <span class="posts-admin-skeleton-action"></span>
               </td>
             </tr>
           </tbody>
         </table>
       </div>
+
+      <template id="admin-posts-skeleton">
+        <tr class="posts-admin-skeleton-row" aria-hidden="true">
+          <td class="posts-admin-select-cell">
+            <span class="posts-admin-skeleton-check"></span>
+          </td>
+          <th scope="row" class="posts-admin-title-cell">
+            <span class="admin-skeleton-line posts-admin-skeleton-title"></span>
+            <span class="admin-skeleton-line posts-admin-skeleton-path"></span>
+          </th>
+          <td>
+            <span class="admin-skeleton-line posts-admin-skeleton-category"></span>
+          </td>
+          <td>
+            <span class="admin-skeleton-line posts-admin-skeleton-status"></span>
+          </td>
+          <td class="posts-admin-date-cell">
+            <span class="admin-skeleton-line posts-admin-skeleton-date"></span>
+          </td>
+          <td>
+            <span class="posts-admin-skeleton-action"></span>
+          </td>
+        </tr>
+      </template>
 
       <footer class="posts-admin-pagination" aria-label="文章分页">
         <label class="posts-admin-control">

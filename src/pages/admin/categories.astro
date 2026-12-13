@@ -59,12 +59,12 @@ import './_admin/css/categories-admin.css';
             class="category-admin-checkbox"
             id="admin-cats-select-all"
             type="checkbox"
-            title="选择当前树中可安全删除的分类"
-            aria-label="全选当前可安全删除的分类"
+            title="选择当前筛选结果中可安全删除的分类"
+            aria-label="全选当前筛选结果中可安全删除的分类"
             data-no-dirty
             disabled
           />
-          <span>全选当前</span>
+          <span>全选当前结果</span>
         </label>
         <span class="category-admin-selected" id="admin-cats-selected-count" aria-live="polite">
           已选 0 个
@@ -83,11 +83,49 @@ import './_admin/css/categories-admin.css';
       <div class="category-admin-workbench">
         <section class="category-admin-tree-panel" aria-label="分类树">
           <ul class="category-admin-tree" id="admin-cats-list" role="tree" aria-label="分类目录">
-            <li class="category-admin-loading">加载中…</li>
+            <li class="category-admin-loading" aria-hidden="true">
+              <span class="category-admin-skeleton-toggle"></span>
+              <span class="admin-skeleton-line category-admin-skeleton-line"></span>
+            </li>
+            <li class="category-admin-loading" aria-hidden="true">
+              <span class="category-admin-skeleton-toggle"></span>
+              <span class="admin-skeleton-line category-admin-skeleton-line"></span>
+            </li>
+            <li class="category-admin-loading" aria-hidden="true">
+              <span class="category-admin-skeleton-toggle"></span>
+              <span class="admin-skeleton-line category-admin-skeleton-line"></span>
+            </li>
+            <li class="category-admin-loading" aria-hidden="true">
+              <span class="category-admin-skeleton-toggle"></span>
+              <span class="admin-skeleton-line category-admin-skeleton-line"></span>
+            </li>
+            <li class="category-admin-loading" aria-hidden="true">
+              <span class="category-admin-skeleton-toggle"></span>
+              <span class="admin-skeleton-line category-admin-skeleton-line"></span>
+            </li>
           </ul>
         </section>
 
         <section class="category-admin-detail" aria-labelledby="admin-cat-detail-title">
+          <div class="category-admin-detail-skeleton" aria-hidden="true">
+            <div class="category-admin-detail-head">
+              <div>
+                <span class="admin-skeleton-line category-admin-skeleton-heading"></span>
+                <span class="admin-skeleton-line category-admin-skeleton-path"></span>
+              </div>
+              <span class="category-admin-skeleton-action"></span>
+            </div>
+            <div class="category-admin-edit-fields">
+              <span class="admin-skeleton-line category-admin-skeleton-label"></span>
+              <span class="admin-skeleton-line category-admin-skeleton-control"></span>
+              <span class="admin-skeleton-line category-admin-skeleton-label"></span>
+              <span class="admin-skeleton-line category-admin-skeleton-control category-admin-skeleton-control--large"></span>
+            </div>
+            <footer class="category-admin-form-actions">
+              <span class="category-admin-skeleton-action"></span>
+              <span class="category-admin-skeleton-action"></span>
+            </footer>
+          </div>
           <div class="category-admin-empty" id="admin-cat-empty">
             <Icon is:inline name="mdi:folder-search-outline" />
             <h3>选择一个分类</h3>
@@ -182,7 +220,7 @@ import './_admin/css/categories-admin.css';
                 取消
               </button>
               <button class="btn btn--primary" id="admin-cat-save" type="submit">
-                保存草稿
+                加入待提交
               </button>
             </footer>
           </form>
@@ -217,7 +255,7 @@ import './_admin/css/categories-admin.css';
             取消
           </button>
           <button class="btn category-admin-danger" id="admin-cat-delete-confirm" type="button">
-            暂存删除
+            加入待提交
           </button>
         </footer>
       </div>

@@ -3,15 +3,35 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import {
   buildCategoryRecords,
   buildCategoryTree,
+  categoryCountDisplay,
+  countCategoryMatches,
   deleteBlockedReason,
   filterCategoryTree,
+  getCategorySelectionState,
 } from '../../src/pages/admin/_admin/js/category-model.ts';
 
 const POSTS = 'src/content/posts/';
+
+test('分类管理在树与详情区等待数据时显示布局骨架', () => {
+  const page = readFileSync(
+    new URL('../../src/pages/admin/categories.astro', import.meta.url),
+    'utf8',
+  );
+  const controller = readFileSync(
+    new URL('../../src/pages/admin/_admin/js/categories-page.ts', import.meta.url),
+    'utf8',
+  );
+
+  assert.match(page, /category-admin-detail-skeleton/);
+  assert.match(page, /category-admin-skeleton-line/);
+  assert.match(controller, /root\.setAttribute\('aria-busy', 'true'\)/);
+  assert.match(controller, /root\.removeAttribute\('aria-busy'\)/);
+});
 
 function change(path, content, original = null) {
   return { path, content, original, encoding: 'utf8' };
@@ -73,6 +93,34 @@ test('工作台树：搜索命中子分类时保留可展开的父级路径', ()
   assert.equal(filtered.length, 1);
   assert.equal(filtered[0].path, 'devnotes');
   assert.equal(filtered[0].children[0].path, 'devnotes/css');
+});
+
+test('分类筛选计数只统计命中项，树行数量明确区分本级和子树', () => {
+  const rows = records({
+    metadata: [`${POSTS}devnotes/index.json`, `${POSTS}devnotes/css/index.json`],
+    sources: [
+      [`${POSTS}devnotes/index.json`, '{"name":"开发"}'],
+      [`${POSTS}devnotes/css/index.json`, '{"name":"层叠样式"}'],
+    ],
+    posts: [`${POSTS}devnotes/one.md`, `${POSTS}devnotes/two.md`, `${POSTS}devnotes/css/three.md`],
+  });
+  assert.equal(countCategoryMatches(rows, '层叠'), 1);
+  assert.equal(countCategoryMatches(rows, ''), 2);
+  assert.deepEqual(categoryCountDisplay(rows[0]), {
+    label: '2 本级',
+    description: '本级 2 篇文章，含子分类共 3 篇',
+  });
+});
+
+test('筛选分类不会丢失筛选结果之外的多选状态', () => {
+  const selected = new Set(['devnotes', 'projects']);
+  const state = getCategorySelectionState(selected, ['devnotes', 'devnotes/css']);
+  assert.deepEqual(state, {
+    selectedCount: 2,
+    selectedVisibleCount: 1,
+    isAllVisibleSelected: false,
+    isPartiallyVisibleSelected: true,
+  });
 });
 
 test('删除保护：有本级文章、子分类文章、子分类或无效元数据都必须阻止', () => {

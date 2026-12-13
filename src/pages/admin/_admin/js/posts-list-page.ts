@@ -27,6 +27,7 @@ export function initPostsList(): Cleanup {
   const list = byId<HTMLTableSectionElement>('admin-posts-list');
   if (!page || !list) return () => {};
   const tableBody = list;
+  const skeletonTemplate = byId<HTMLTemplateElement>('admin-posts-skeleton');
   const controller = new AbortController();
   const filter = byId<HTMLInputElement>('admin-posts-filter');
   const sort = byId<HTMLSelectElement>('admin-posts-sort');
@@ -267,6 +268,16 @@ export function initPostsList(): Cleanup {
     toast(`已处理 ${plan.discardPaths.length + plan.changes.length} 篇文章`);
   }
 
+  function renderLoadingSkeleton(): void {
+    if (!skeletonTemplate) {
+      renderPostTableMessage(tableBody, '正在读取文章…');
+      return;
+    }
+    tableBody.replaceChildren(
+      ...Array.from({ length: 5 }, () => skeletonTemplate.content.cloneNode(true)),
+    );
+  }
+
   async function load(): Promise<void> {
     const revision = ++loadRevision;
     const connection = activeConnection;
@@ -295,7 +306,7 @@ export function initPostsList(): Cleanup {
     closeMenus();
     if (range) range.textContent = '加载中…';
     page?.setAttribute('aria-busy', 'true');
-    renderPostTableMessage(tableBody, '正在读取文章…');
+    renderLoadingSkeleton();
     syncSelection();
     try {
       await loadPostListData(branch, isCurrent, {

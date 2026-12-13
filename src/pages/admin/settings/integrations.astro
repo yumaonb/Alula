@@ -4,6 +4,7 @@
 import { Icon } from 'astro-icon/components';
 
 import AdminLayout from '../_admin/AdminLayout.astro';
+import AdminDataSkeleton from '../_admin/components/AdminDataSkeleton.astro';
 ---
 
 <AdminLayout title="第三方服务">
@@ -22,20 +23,7 @@ import AdminLayout from '../_admin/AdminLayout.astro';
 
     <section class="admin-needs-conn">
       <div class="admin-data-panel" id="admin-data-form">
-        <div class="admin-skeleton" aria-hidden="true">
-          <div class="admin-skeleton-field">
-            <span class="admin-skeleton-line admin-skeleton-line--medium"></span>
-            <span class="admin-skeleton-line"></span>
-          </div>
-          <div class="admin-skeleton-field">
-            <span class="admin-skeleton-line admin-skeleton-line--medium"></span>
-            <span class="admin-skeleton-line"></span>
-          </div>
-          <div class="admin-skeleton-field">
-            <span class="admin-skeleton-line admin-skeleton-line--medium"></span>
-            <span class="admin-skeleton-line"></span>
-          </div>
-        </div>
+        <AdminDataSkeleton page="settings-integrations" />
       </div>
     </section>
   </div>

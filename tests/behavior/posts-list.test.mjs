@@ -16,7 +16,7 @@ import {
 import { postsListQuery } from '../../src/pages/admin/_admin/js/posts-list-query.ts';
 import { createPostsListSearchDebounce } from '../../src/pages/admin/_admin/js/posts-list-search.ts';
 
-test('文章列表：查询控件集中在主工具栏，编辑常显且批量操作按需出现', () => {
+test('文章列表：搜索与筛选分组独立，编辑常显且批量操作按需出现', () => {
   const page = readFileSync(
     new URL('../../src/pages/admin/posts/list.astro', import.meta.url),
     'utf8',
@@ -33,19 +33,46 @@ test('文章列表：查询控件集中在主工具栏，编辑常显且批量�
     new URL('../../src/pages/admin/posts/edit.astro', import.meta.url),
     'utf8',
   );
-  const toolbar = page.match(/<div class="posts-admin-toolbar">([\s\S]*?)<\/div>/)?.[1];
+  const styles = readFileSync(
+    new URL('../../src/pages/admin/_admin/css/posts-admin.css', import.meta.url),
+    'utf8',
+  );
+  const toolbarMainStart = page.indexOf('<div class="posts-admin-toolbar-main">');
+  const toolbarFiltersStart = page.indexOf('<div class="posts-admin-toolbar-filters">');
+  const toolbarBulkStart = page.indexOf('<div class="posts-admin-bulk"');
 
-  assert.ok(toolbar);
+  assert.ok(toolbarMainStart >= 0);
+  assert.ok(toolbarFiltersStart > toolbarMainStart);
+  assert.ok(toolbarBulkStart > toolbarFiltersStart);
+  const toolbarMain = page.slice(toolbarMainStart, toolbarFiltersStart);
+  const toolbarFilters = page.slice(toolbarFiltersStart, toolbarBulkStart);
+  for (const id of ['admin-posts-filter', 'admin-posts-range', 'admin-posts-reload'])
+    assert.match(toolbarMain, new RegExp('id="' + id + '"'));
+  assert.match(toolbarMain, /class="posts-admin-page-actions"/);
+  assert.match(toolbarMain, /href="\/admin\/posts\/edit\/"/);
   for (const id of [
-    'admin-posts-filter',
     'admin-posts-status',
     'admin-posts-filter-open',
     'admin-posts-sort',
     'admin-posts-reset',
-    'admin-posts-reload',
   ])
-    assert.match(toolbar, new RegExp(`id="${id}"`));
-  assert.match(toolbar, /href="\/admin\/posts\/edit\/"/);
+    assert.match(toolbarFilters, new RegExp('id="' + id + '"'));
+  assert.match(
+    styles,
+    /\.posts-admin-toolbar-main,\s*\.posts-admin-toolbar-filters,\s*\.posts-admin-page-actions\s*\{[^}]*display:\s*flex/s,
+  );
+  assert.match(styles, /\.posts-admin-toolbar-filters\s*\{[^}]*flex-wrap:\s*wrap/s);
+  const mobileStyles = styles.slice(styles.lastIndexOf('@media (max-width: 768px)'));
+  assert.match(
+    mobileStyles,
+    /\.posts-admin-toolbar-filters\s*\{[^}]*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/s,
+  );
+  assert.match(
+    page,
+    /class="posts-admin-table-scroll" tabindex="0" role="region" aria-label="文章列表表格"/,
+  );
+  assert.match(styles, /\.posts-admin-table-scroll\s*\{[^}]*overflow-x:\s*auto/s);
+  assert.match(styles, /\.posts-admin-table\s*\{[^}]*min-width:\s*720px/s);
   assert.doesNotMatch(page, /posts-admin-heading|posts-admin-list-options|admin-posts-count/);
   assert.match(table, /edit\.append\('编辑'\)/);
   assert.match(controller, /clearAdminGitHubSnapshotCache\(\)/);
@@ -238,6 +265,22 @@ test('删除计划：新增文章撤销暂存，已存在文章暂存删除，�
   assert.deepEqual(plan.changes, [
     { path: existing.path, content: null, original: existing.source },
   ]);
+});
+
+test('文章列表读取期间显示可复用的表格骨架行', () => {
+  const page = readFileSync(
+    new URL('../../src/pages/admin/posts/list.astro', import.meta.url),
+    'utf8',
+  );
+  const controller = readFileSync(
+    new URL('../../src/pages/admin/_admin/js/posts-list-page.ts', import.meta.url),
+    'utf8',
+  );
+
+  assert.match(page, /posts-admin-skeleton-row/);
+  assert.match(page, /<template id="admin-posts-skeleton">/);
+  assert.match(controller, /function renderLoadingSkeleton\(\)/);
+  assert.match(controller, /skeletonTemplate\.content\.cloneNode\(true\)/);
 });
 
 test('搜索输入：合并连续输入，支持立即执行与取消过期搜索', (context) => {

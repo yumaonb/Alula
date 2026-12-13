@@ -962,11 +962,12 @@
 
 .content-editor-loading {
   display: none;
-  padding: 24px 20px;
+  min-width: 0;
+  padding: 20px;
 }
 
 .content-editor-card.is-loading .content-editor-loading {
-  display: block;
+  display: grid;
 }
 
 .content-editor-card.is-loading .content-editor-content {
@@ -1005,6 +1006,133 @@
 
 .content-editor-settings[hidden] {
   display: none;
+}
+
+.content-editor-skeleton-main {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.content-editor-skeleton-field {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.content-editor-skeleton-label {
+  width: 56px;
+  height: 9px;
+}
+
+.content-editor-skeleton-input {
+  width: 100%;
+  height: 40px;
+  border-radius: var(--radius-sm);
+}
+
+.content-editor-skeleton-input--large {
+  height: 72px;
+}
+
+.content-editor-skeleton-section {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 13px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+
+.content-editor-skeleton-body {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.content-editor-skeleton-toolbar {
+  display: flex;
+  min-height: 40px;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel-bg);
+}
+
+.content-editor-skeleton-toolbar span {
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-sm);
+  background: var(--skeleton);
+}
+
+.content-editor-skeleton-toolbar i {
+  width: 1px;
+  height: 22px;
+  margin: 0 3px;
+  background: var(--border);
+}
+
+.content-editor-skeleton-canvas {
+  display: flex;
+  min-height: 300px;
+  flex-direction: column;
+  gap: 16px;
+  padding: 22px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.content-editor-skeleton-canvas .admin-skeleton-line {
+  height: 10px;
+}
+
+.content-editor-skeleton-line--short {
+  width: 40%;
+}
+
+.content-editor-skeleton-line--medium {
+  width: 62%;
+}
+
+.content-editor-skeleton-line--wide {
+  width: 84%;
+}
+
+.content-editor-skeleton-heading {
+  width: 92px;
+  height: 12px;
+}
+
+.content-editor-skeleton-fields {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 13px;
+}
+
+.content-editor-skeleton-fields--path {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (max-width: 768px) {
+  .content-editor-loading {
+    padding: 14px;
+  }
+
+  .content-editor-skeleton-fields--path {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .content-editor-skeleton-canvas {
+    min-height: 240px;
+    padding: 18px 14px;
+  }
 }
 
 .content-editor-settings-backdrop {

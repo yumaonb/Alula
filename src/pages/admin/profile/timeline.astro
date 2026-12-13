@@ -4,6 +4,7 @@
 import { Icon } from 'astro-icon/components';
 
 import AdminLayout from '../_admin/AdminLayout.astro';
+import AdminDataSkeleton from '../_admin/components/AdminDataSkeleton.astro';
 ---
 
 <AdminLayout title="经历时间线">
@@ -21,20 +22,7 @@ import AdminLayout from '../_admin/AdminLayout.astro';
     </div>
 
     <div class="admin-data-panel admin-needs-conn" id="admin-data-form">
-      <div class="admin-skeleton" aria-hidden="true">
-        <div class="admin-skeleton-field">
-          <span class="admin-skeleton-line admin-skeleton-line--medium"></span>
-          <span class="admin-skeleton-line"></span>
-        </div>
-        <div class="admin-skeleton-field">
-          <span class="admin-skeleton-line admin-skeleton-line--medium"></span>
-          <span class="admin-skeleton-line"></span>
-        </div>
-        <div class="admin-skeleton-field">
-          <span class="admin-skeleton-line admin-skeleton-line--medium"></span>
-          <span class="admin-skeleton-line"></span>
-        </div>
-      </div>
+      <AdminDataSkeleton page="profile-timeline" />
     </div>
   </div>
 </AdminLayout>

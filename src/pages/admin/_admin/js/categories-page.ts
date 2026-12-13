@@ -5,10 +5,13 @@ import { contentAdmin } from './content-admin';
 import {
   buildCategoryRecords,
   buildCategoryTree,
+  categoryCountDisplay,
   categoryLabel,
   categoryMetaValue,
+  countCategoryMatches,
   deleteBlockedReason,
   filterCategoryTree,
+  getCategorySelectionState,
   metaPathOf,
   type CategoryRecord,
   type CategoryTreeNode,
@@ -189,7 +192,7 @@ export function initCategoriesPage(): Cleanup {
     retakeBaseline();
   }
 
-  function openCategory(path: string, shouldConfirm = true): void {
+  function openCategory(path: string, shouldConfirm = true, focusDetails = false): void {
     const record = categories.find((item) => item.path === path);
     if (!record || (draft?.path === path && shouldConfirm)) return;
     if (shouldConfirm && !acceptDiscard()) return;
@@ -197,6 +200,8 @@ export function initCategoriesPage(): Cleanup {
     expandAncestors(path);
     fillDraft({ path, parent: '', slug: '', name: meta.name, description: meta.description });
     renderTree();
+    if (focusDetails && window.matchMedia('(max-width: 700px)').matches)
+      form.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   function openNewCategory(parentPath = ''): void {
@@ -236,7 +241,7 @@ export function initCategoriesPage(): Cleanup {
     const status = byId('admin-cat-status');
     if (status) {
       const isStaged = record && adminStore.changeOf(metaPathOf(record.path));
-      status.textContent = isDirty() ? '未保存' : isStaged ? '已保存到待提交' : '';
+      status.textContent = isDirty() ? '未暂存' : isStaged ? '待提交' : '';
       status.hidden = !status.textContent;
     }
     if (remove) {
@@ -296,17 +301,20 @@ export function initCategoriesPage(): Cleanup {
   }
 
   function syncSelection(): void {
+    const selection = getCategorySelectionState(selectedPaths, visibleSelectablePaths);
     for (const checkbox of list.querySelectorAll<HTMLInputElement>('[data-category-select]')) {
       checkbox.checked = selectedPaths.has(checkbox.dataset.categorySelect ?? '');
     }
     if (selectAll) {
-      selectAll.checked =
-        visibleSelectablePaths.length > 0 && selectedPaths.size === visibleSelectablePaths.length;
-      selectAll.indeterminate =
-        selectedPaths.size > 0 && selectedPaths.size < visibleSelectablePaths.length;
+      selectAll.checked = selection.isAllVisibleSelected;
+      selectAll.indeterminate = selection.isPartiallyVisibleSelected;
       selectAll.disabled = visibleSelectablePaths.length === 0 || adminStore.state.committing;
     }
-    setText('admin-cats-selected-count', `已选 ${selectedPaths.size} 个`);
+    const hiddenCount = selection.selectedCount - selection.selectedVisibleCount;
+    setText(
+      'admin-cats-selected-count',
+      `已选 ${selection.selectedCount} 个${hiddenCount > 0 ? `（筛选外 ${hiddenCount} 个）` : ''}`,
+    );
     if (bulkDelete) bulkDelete.disabled = selectedPaths.size === 0 || adminStore.state.committing;
   }
 
@@ -362,9 +370,11 @@ export function initCategoriesPage(): Cleanup {
         label.className = 'category-admin-tree-label';
         label.textContent = node.name;
         const count = document.createElement('span');
+        const countDisplay = categoryCountDisplay(node.record);
         count.className = 'category-admin-tree-count';
-        count.textContent = String(node.record.totalCount);
-        count.setAttribute('aria-label', `${node.record.totalCount} 篇文章`);
+        count.textContent = countDisplay.label;
+        count.title = countDisplay.description;
+        count.setAttribute('aria-label', countDisplay.description);
         button.append(label, count);
         if (adminStore.changeOf(metaPathOf(node.path))) {
           const staged = document.createElement('span');
@@ -384,10 +394,15 @@ export function initCategoriesPage(): Cleanup {
       }
     }
     append(visibleTree, list, 0);
-    for (const path of selectedPaths) {
-      if (!visibleSelectablePaths.includes(path)) selectedPaths.delete(path);
-    }
-    setText('admin-cats-count', hasLoadError ? '分类加载失败' : `${categories.length} 个分类`);
+    const matchCount = countCategoryMatches(categories, query);
+    setText(
+      'admin-cats-count',
+      hasLoadError
+        ? '分类加载失败'
+        : query
+          ? `${matchCount} / ${categories.length} 个分类`
+          : `${categories.length} 个分类`,
+    );
     setHidden('admin-cats-bulk', !isSelectionMode);
     multiselect?.setAttribute('aria-pressed', String(isSelectionMode));
     setText('admin-cats-multiselect-label', isSelectionMode ? '退出多选' : '多选');
@@ -501,7 +516,7 @@ export function initCategoriesPage(): Cleanup {
     expandAncestors(path);
     refresh();
     openCategory(path, false);
-    toast('分类草稿已保存到待提交改动');
+    toast('分类已加入待提交改动');
   }
 
   function closeDelete(): void {
@@ -570,14 +585,14 @@ export function initCategoriesPage(): Cleanup {
     selectedPaths.clear();
     fillDraft(null);
     refresh();
-    toast(`已将 ${paths.length} 个分类删除操作保存到待提交改动`);
+    toast(`已将 ${paths.length} 个分类加入待提交改动`);
   }
 
   function onClick(event: MouseEvent): void {
     const raw = event.target as Node | null;
     const target = raw instanceof Element ? raw : raw?.parentElement;
     const open = target?.closest<HTMLElement>('[data-category-open]');
-    if (open) return openCategory(open.dataset.categoryOpen ?? '');
+    if (open) return openCategory(open.dataset.categoryOpen ?? '', true, true);
     const toggle = target?.closest<HTMLElement>('[data-category-toggle]');
     if (toggle) {
       const path = toggle.dataset.categoryToggle ?? '';
@@ -610,6 +625,7 @@ export function initCategoriesPage(): Cleanup {
     hasLoaded = false;
     isLoading = false;
     hasLoadError = false;
+    root.removeAttribute('aria-busy');
     remotePosts = new Set();
     remoteMetaPaths = new Set();
     remoteSources = new Map();
@@ -635,6 +651,7 @@ export function initCategoriesPage(): Cleanup {
       adminStore.state.connected &&
       workspaceKey === key;
     isLoading = true;
+    root.setAttribute('aria-busy', 'true');
     hasLoadError = false;
     setText('admin-cats-count', '加载中…');
     if (add) add.disabled = true;
@@ -673,6 +690,7 @@ export function initCategoriesPage(): Cleanup {
     } finally {
       if (isCurrent()) {
         isLoading = false;
+        root.removeAttribute('aria-busy');
         refresh();
         renderRateLimit();
       }
