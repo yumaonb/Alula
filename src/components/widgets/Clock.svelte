@@ -8,7 +8,8 @@
   let time = $state('');
   let date = $state('');
   let timer: ReturnType<typeof setTimeout> | null = null;
-  let raf = 0;
+  let raf: number | null = null;
+  let isRunning = false;
 
   let hDeg = $state(0);
   let mDeg = $state(0);
@@ -44,6 +45,7 @@
   }
 
   function loop(ts: number): void {
+    raf = null;
     if (easing) {
       const elapsed = ts - easeStart;
       const t = Math.min(elapsed / EASE_DURATION, 1);
@@ -85,7 +87,7 @@
   }
 
   function scheduleTick(): void {
-    if (timer) return;
+    if (!isRunning || document.hidden || timer !== null) return;
     // 对齐真实秒边界：取当前时间戳算出距下一整秒的延迟再触发，每次 tick 都落在秒针跳动的瞬间。
     // 固定 setInterval(1000) 从任意时刻起算，显示秒会与真实秒错开并随时间漂移
     const delay = 1000 - (Date.now() % 1000);
@@ -96,8 +98,22 @@
     }, delay);
   }
 
-  onMount(() => {
+  function onVisibility(): void {
+    if (!isRunning) return;
+    if (document.hidden) {
+      if (timer !== null) clearTimeout(timer);
+      timer = null;
+    } else if (timer === null) {
+      tick();
+      scheduleTick();
+    }
+  }
+
+  function startClock(): void {
+    if (isRunning) return;
     tick();
+    isRunning = true;
+    document.addEventListener('visibilitychange', onVisibility);
 
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     // 减少动态效果：不播 4 秒起针动画，直接定格当前时间
@@ -126,22 +142,32 @@
       raf = requestAnimationFrame(loop);
     }
     scheduleTick();
+  }
 
-    function onVisibility(): void {
-      if (document.hidden) {
-        if (timer) clearTimeout(timer);
-        timer = null;
-      } else if (!timer) {
-        tick();
-        scheduleTick();
-      }
-    }
-    document.addEventListener('visibilitychange', onVisibility);
+  function stopClock(): void {
+    if (!isRunning) return;
+    isRunning = false;
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+    if (raf !== null) cancelAnimationFrame(raf);
+    raf = null;
+    easing = false;
+    document.removeEventListener('visibilitychange', onVisibility);
+  }
+
+  onMount(() => {
+    // 与首页 index.astro 的 max-width: 827px 隐藏断点互补。
+    const desktopQuery = window.matchMedia('(min-width: 828px)');
+    const onDesktopChange = (): void => {
+      if (desktopQuery.matches) startClock();
+      else stopClock();
+    };
+    desktopQuery.addEventListener('change', onDesktopChange);
+    onDesktopChange();
 
     return () => {
-      if (timer) clearTimeout(timer);
-      cancelAnimationFrame(raf);
-      document.removeEventListener('visibilitychange', onVisibility);
+      desktopQuery.removeEventListener('change', onDesktopChange);
+      stopClock();
     };
   });
 </script>

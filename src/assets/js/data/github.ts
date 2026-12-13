@@ -1,7 +1,7 @@
 // github.ts — GitHub 数据查询（带 localStorage 缓存）
 // 用法：import { fetchRepos, fetchRepoCount } from "../../assets/js/data/github"
 
-import { projectOwner, cacheTTL } from '../../../data/github';
+import { projectOwner, cacheTTL } from '../../../data/github.ts';
 
 const CACHE_PREFIX = 'gh_';
 
@@ -55,24 +55,45 @@ export interface RepoInfo {
   created_at: string;
 }
 
-function loadCache<T>(key: CacheKey): T | null {
+interface CacheEntry<T> {
+  data: T;
+  isFresh: boolean;
+  isComplete: boolean;
+}
+
+function loadCacheEntry<T>(key: CacheKey): CacheEntry<T> | null {
   try {
     const raw = localStorage.getItem(cacheKey(key));
     if (!raw) return null;
-    const { data, ts } = JSON.parse(raw) as { data: T; ts?: number };
+    const { data, ts, complete } = JSON.parse(raw) as {
+      data: T;
+      ts?: number;
+      complete?: boolean;
+    };
     // ts 缺失或不是有效数字时一律视为无缓存：Date.now() - undefined 得 NaN，
     // 而 NaN > cacheTTL 恒为 false，会让这条缓存永不过期
-    if (typeof ts !== 'number' || !Number.isFinite(ts)) return null;
-    if (Date.now() - ts > cacheTTL) return null;
-    return data;
+    if (typeof ts !== 'number' || !Number.isFinite(ts) || data === undefined) return null;
+    return {
+      data,
+      isFresh: Date.now() - ts <= cacheTTL,
+      isComplete: complete !== false,
+    };
   } catch {
     return null;
   }
 }
 
-function saveCache(key: CacheKey, data: unknown): void {
+function loadCache<T>(key: CacheKey): T | null {
+  const cached = loadCacheEntry<T>(key);
+  return cached?.isFresh ? cached.data : null;
+}
+
+function saveCache(key: CacheKey, data: unknown, isComplete = true): void {
   try {
-    localStorage.setItem(cacheKey(key), JSON.stringify({ data, ts: Date.now() }));
+    localStorage.setItem(
+      cacheKey(key),
+      JSON.stringify({ data, ts: Date.now(), complete: isComplete }),
+    );
   } catch (err) {
     // 配额满 / 隐私模式下写入会失败：记一条，否则缓存没写进去没人知道
     console.error('[github] 缓存写入失败', key, err);
@@ -88,6 +109,16 @@ interface RawRepo {
   forks_count: number;
   topics?: string[];
   created_at: string;
+}
+
+interface RepoPage {
+  repos: RawRepo[];
+  nextUrl: string | null;
+}
+
+export interface RepoLoad {
+  initial: Promise<RepoInfo[]>;
+  refresh: Promise<RepoInfo[]>;
 }
 
 /** 单页仓库数：GitHub 允许每页最多 100 条 */
@@ -138,8 +169,90 @@ function nextPageUrl(link: string | null): string | null {
   return null;
 }
 
+function toRepoInfo(repos: RawRepo[]): RepoInfo[] {
+  return repos
+    .map((repo) => ({
+      name: repo.name,
+      description: repo.description,
+      html_url: repo.html_url,
+      language: repo.language,
+      stargazers_count: repo.stargazers_count,
+      forks_count: repo.forks_count,
+      topics: repo.topics ?? [],
+      created_at: repo.created_at,
+    }))
+    .sort((first, second) => second.stargazers_count - first.stargazers_count);
+}
+
+function isRepoInfoList(value: unknown): value is RepoInfo[] {
+  return (
+    Array.isArray(value) &&
+    value.every((repo) => {
+      if (typeof repo !== 'object' || repo === null) return false;
+      const item = repo as Record<string, unknown>;
+      return (
+        typeof item.name === 'string' &&
+        (typeof item.description === 'string' || item.description === null) &&
+        typeof item.html_url === 'string' &&
+        (typeof item.language === 'string' || item.language === null) &&
+        typeof item.stargazers_count === 'number' &&
+        typeof item.forks_count === 'number' &&
+        Array.isArray(item.topics) &&
+        typeof item.created_at === 'string'
+      );
+    })
+  );
+}
+
+let firstRepoPageInFlight: Promise<RepoPage> | null = null;
+
+function fetchFirstRepoPage(): Promise<RepoPage> {
+  if (firstRepoPageInFlight) return firstRepoPageInFlight;
+
+  const url = `https://api.github.com/users/${projectOwner}/repos?per_page=${PER_PAGE}&sort=updated`;
+  const request = (async () => {
+    const response = await requestGithub(url);
+    const repos = await readJson<RawRepo[]>(response, url);
+    if (!Array.isArray(repos)) throw new Error(`[github] 仓库响应格式错误：${url}`);
+    return { repos, nextUrl: nextPageUrl(response.headers.get('Link')) };
+  })();
+  const pending = request.finally(() => {
+    if (firstRepoPageInFlight === pending) firstRepoPageInFlight = null;
+  });
+  firstRepoPageInFlight = pending;
+  return pending;
+}
+
 /** 同一键的并发请求合并成一次：骨架与卡片同时取数时不必各打一次 API */
 const inFlight = new Map<CacheKey, Promise<unknown>>();
+
+function refreshRepos(firstPageRequest?: Promise<RepoPage>): Promise<RepoInfo[]> {
+  const pending = inFlight.get('repos');
+  if (pending) return pending as Promise<RepoInfo[]>;
+
+  const task = (async () => {
+    const firstPage = await (firstPageRequest ?? fetchFirstRepoPage());
+    const raw = [...firstPage.repos];
+    saveCache('repos', toRepoInfo(raw), false);
+
+    let url = firstPage.nextUrl;
+    for (let page = 1; url && page < MAX_PAGES; page++) {
+      const response = await requestGithub(url);
+      const repos = await readJson<RawRepo[]>(response, url);
+      if (!Array.isArray(repos)) throw new Error(`[github] 仓库响应格式错误：${url}`);
+      raw.push(...repos);
+      url = nextPageUrl(response.headers.get('Link'));
+    }
+
+    const repos = toRepoInfo(raw);
+    saveCache('repos', repos);
+    return repos;
+  })().finally(() => {
+    inFlight.delete('repos');
+  });
+  inFlight.set('repos', task);
+  return task;
+}
 
 /** 缓存 + 去重 + 落库的公共入口：先查缓存，未命中走 fetcher，结果写回缓存 */
 async function cachedRequest<T>(key: CacheKey, fetcher: () => Promise<T>): Promise<T> {
@@ -162,40 +275,78 @@ async function cachedRequest<T>(key: CacheKey, fetcher: () => Promise<T>): Promi
   return task;
 }
 
-export async function fetchRepos(): Promise<RepoInfo[]> {
-  return cachedRequest<RepoInfo[]>('repos', async () => {
-    // 逐页取完：只取第一页会让仓库多的账号被静默截断，
-    // 与「仓库总数」卡片显示的真实数量对不上
-    const raw: RawRepo[] = [];
-    let url: string | null =
-      `https://api.github.com/users/${projectOwner}/repos?per_page=${PER_PAGE}&sort=updated`;
-    for (let page = 0; url && page < MAX_PAGES; page++) {
-      const res = await requestGithub(url);
-      const data = await readJson<RawRepo[]>(res, url);
-      raw.push(...data);
-      url = nextPageUrl(res.headers.get('Link'));
+/** 取消只结束当前调用的等待，不取消其他消费者共用的请求。 */
+function requestForConsumer<T>(
+  signal: AbortSignal | undefined,
+  request: () => Promise<T>,
+): Promise<T> {
+  if (!signal) return request();
+  if (signal.aborted) return Promise.reject(signal.reason);
+
+  return new Promise<T>((resolve, reject) => {
+    let settled = false;
+    const cleanup = () => signal.removeEventListener('abort', onAbort);
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(signal.reason);
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    if (signal.aborted) {
+      onAbort();
+      return;
     }
 
-    return raw
-      .map((r) => ({
-        name: r.name,
-        description: r.description,
-        html_url: r.html_url,
-        language: r.language,
-        stargazers_count: r.stargazers_count,
-        forks_count: r.forks_count,
-        topics: r.topics ?? [],
-        created_at: r.created_at,
-      }))
-      .sort((a, b) => b.stargazers_count - a.stargazers_count);
+    let pending: Promise<T>;
+    try {
+      pending = request();
+    } catch (error) {
+      settled = true;
+      cleanup();
+      reject(error);
+      return;
+    }
+    pending.then(
+      (value) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve(value);
+      },
+      (error: unknown) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(error);
+      },
+    );
   });
 }
 
-export async function fetchRepoCount(): Promise<number> {
-  return cachedRequest<number>('repo_count', async () => {
-    const url = `https://api.github.com/users/${projectOwner}`;
-    const res = await requestGithub(url);
-    const userData = await readJson<{ public_repos?: number }>(res, url);
-    return userData.public_repos ?? 0;
-  });
+export function fetchRepos(): RepoLoad {
+  pruneOnce();
+  const cached = loadCacheEntry<unknown>('repos');
+  if (cached && isRepoInfoList(cached.data)) {
+    const initial = Promise.resolve(cached.data);
+    const shouldRefresh = !cached.isFresh || !cached.isComplete;
+    return { initial, refresh: shouldRefresh ? refreshRepos() : initial };
+  }
+
+  const firstPageRequest = fetchFirstRepoPage();
+  return {
+    initial: firstPageRequest.then((page) => toRepoInfo(page.repos)),
+    refresh: refreshRepos(firstPageRequest),
+  };
+}
+
+export function fetchRepoCount(signal?: AbortSignal): Promise<number> {
+  return requestForConsumer(signal, () =>
+    cachedRequest<number>('repo_count', async () => {
+      const url = `https://api.github.com/users/${projectOwner}`;
+      const res = await requestGithub(url);
+      const userData = await readJson<{ public_repos?: number }>(res, url);
+      return userData.public_repos ?? 0;
+    }),
+  );
 }

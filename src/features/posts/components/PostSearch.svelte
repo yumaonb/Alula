@@ -5,17 +5,7 @@
      占位符全站固定「搜索文章」） -->
 <script lang="ts">
   import { onMount, onDestroy } from 'svelte';
-
-  /** Pagefind 加载产物用到的最小 API 面（blob 动态 import，没有现成类型） */
-  interface PagefindResult {
-    url: string;
-    excerpt: string;
-    meta?: { title?: string };
-  }
-  interface PagefindModule {
-    options?: (opts: { excerptLength: number }) => void;
-    search: (query: string) => Promise<{ results: Array<{ data: () => Promise<PagefindResult> }> }>;
-  }
+  import { createPagefindLoader, type PagefindResult } from '../lib/pagefind-loader';
 
   // 关键词不随切页清空（刻意设计）：搜索框行级常驻、切页不重建，读者搜到一篇文章点进去读完，
   // 搜索里还留着关键词，回列表或再搜一次都不用重打。同理结果下拉也保留——能从列表里继续翻下一篇。
@@ -30,48 +20,7 @@
   let timer: ReturnType<typeof setTimeout> | undefined;
   let inputEl = $state<HTMLInputElement | null>(null);
   let dropdownEl = $state<HTMLDivElement | null>(null);
-  let pagefindMod: PagefindModule | null = null;
-  let lastFailedAt = 0;
-  // 失败后的冷却时长：构建窗口里 dist/pagefind 会短暂缺失，
-  // 冷却结束允许再试，期间直接失败——避免每次输入都重试 3 轮让搜索看起来彻底失效
-  const FAIL_COOLDOWN_MS = 10_000;
-
-  async function loadPagefind(): Promise<PagefindModule> {
-    if (pagefindMod) return pagefindMod;
-    if (lastFailedAt && Date.now() - lastFailedAt < FAIL_COOLDOWN_MS) {
-      throw new Error('Pagefind 加载已失败');
-    }
-    // 重试：构建窗口里 dist/pagefind 短暂缺失（404 / 半截文件）——「搜索像失效」多半出在这里
-    let mod: PagefindModule | null = null;
-    let lastErr: unknown = null;
-    for (let attempt = 0; attempt < 3 && !mod; attempt++) {
-      try {
-        const resp = await fetch('/pagefind/pagefind.js');
-        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-        const text = await resp.text();
-        const blob = new Blob([text], { type: 'text/javascript' });
-        const url = URL.createObjectURL(blob);
-        try {
-          mod = (await import(/* @vite-ignore */ url)) as PagefindModule;
-        } finally {
-          URL.revokeObjectURL(url);
-        }
-        lastErr = null;
-      } catch (e) {
-        lastErr = e;
-        mod = null;
-        if (attempt < 2) await new Promise((r) => setTimeout(r, 1500));
-      }
-    }
-    if (!mod) {
-      lastFailedAt = Date.now();
-      console.error('[PostSearch] Pagefind load failed', lastErr);
-      throw lastErr ?? new Error('Pagefind load failed');
-    }
-    pagefindMod = mod;
-    pagefindMod.options?.({ excerptLength: 20 });
-    return pagefindMod;
-  }
+  const loadPagefind = createPagefindLoader();
 
   function clearSearch(): void {
     kw = '';

@@ -102,16 +102,39 @@
 
   async function load(): Promise<void> {
     if (!isAlive) return;
-    loading = true;
+    loading = repos.length === 0;
     error = '';
+
+    const request = fetchRepos();
+    const refreshResult = request.refresh.then(
+      (nextRepos) => ({ repos: nextRepos, error: null }),
+      (reason: unknown) => ({ repos: null, error: reason }),
+    );
+
     try {
-      const nextRepos = await fetchRepos();
+      const nextRepos = await request.initial;
       if (isAlive) repos = nextRepos;
     } catch (e) {
       if (isAlive) error = e instanceof Error ? e.message : '加载项目列表失败';
     } finally {
       if (isAlive) loading = false;
     }
+
+    const result = await refreshResult;
+    if (!isAlive) return;
+    if (result.repos !== null) {
+      repos = result.repos;
+      error = '';
+      return;
+    }
+
+    console.error('[projects] 仓库列表刷新失败', result.error);
+    error =
+      repos.length > 0
+        ? 'GitHub 暂时无法更新，当前保留已有项目。'
+        : result.error instanceof Error
+          ? result.error.message
+          : '加载项目列表失败';
   }
 
   onMount(() => {
@@ -123,7 +146,7 @@
 </script>
 
 <div class="projects-grid">
-  {#if loading}
+  {#if loading && repos.length === 0}
     {#each Array(6) as _}
       <div class="project-card glass">
         <div class="card-header">
@@ -148,7 +171,7 @@
         </div>
       </div>
     {/each}
-  {:else if error}
+  {:else if repos.length === 0 && error}
     <div class="error-state glass">
       <p class="error-text">{error}</p>
       <button class="retry-btn hoverable" onclick={load}>重试</button>
@@ -158,6 +181,12 @@
       <p class="empty-text">暂无公开仓库</p>
     </div>
   {:else}
+    {#if error}
+      <div class="error-state glass">
+        <p class="error-text">{error}</p>
+        <button class="retry-btn hoverable" onclick={load}>重试更新</button>
+      </div>
+    {/if}
     {#each repos as repo (repo.name)}
       <a
         href={repo.html_url}

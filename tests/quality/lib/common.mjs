@@ -9,14 +9,15 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 
 /** 递归列出目录下的所有文件（相对仓库根的 posix 路径） */
-export function walk(dir, filter = () => true) {
+export function walk(dir, filter = () => true, { optional = false } = {}) {
   const out = [];
   const base = join(ROOT, dir);
   let entries;
   try {
     entries = readdirSync(base);
-  } catch {
-    return out;
+  } catch (error) {
+    if (optional && error.code === 'ENOENT') return out;
+    throw new Error(`无法读取质检目录 "${dir}"：${error.message}`, { cause: error });
   }
   for (const name of entries) {
     const abs = join(base, name);

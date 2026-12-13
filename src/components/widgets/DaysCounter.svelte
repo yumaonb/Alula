@@ -5,6 +5,12 @@
   import { fetchRepoCount } from '../../assets/js/data/github';
   import { daysCounterConfig } from '../../data/dayscounter';
 
+  interface Props {
+    desktopOnly?: boolean;
+  }
+
+  let { desktopOnly = false }: Props = $props();
+
   const { label, startDate } = daysCounterConfig;
 
   let ready = $state(false);
@@ -13,8 +19,10 @@
   let projectsLoaded = $state(false);
   // 拉取失败时显示占位，别把「拿不到」渲染成 0 个项目
   let projectsFailed = $state(false);
-  let midnightTimer: ReturnType<typeof setTimeout> | undefined;
-  let isAlive = false;
+  let midnightTimer: ReturnType<typeof setTimeout> | null = null;
+  let isActive = false;
+  let activeRun = 0;
+  let projectsController: AbortController | null = null;
 
   /** 起始日按本地日历日算，天数走自然日差：不受时区把 UTC 零点挪成前一天/后一天影响 */
   function computeDays(): number | null {
@@ -41,39 +49,80 @@
   });
 
   function scheduleMidnightRefresh(): void {
+    if (!isActive) return;
     const now = new Date();
     const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0, 0);
     midnightTimer = setTimeout(() => {
-      if (!isAlive) return;
+      midnightTimer = null;
+      if (!isActive) return;
       days = computeDays();
       scheduleMidnightRefresh();
     }, nextMidnight.getTime() - now.getTime());
   }
 
-  async function loadProjects(): Promise<void> {
+  function isCurrentRun(run: number): boolean {
+    return isActive && activeRun === run;
+  }
+
+  async function loadProjects(run: number, controller: AbortController): Promise<void> {
     try {
-      const count = await fetchRepoCount();
-      if (!isAlive) return;
+      const count = await fetchRepoCount(controller.signal);
+      if (!isCurrentRun(run)) return;
       projectsCount = count;
     } catch (err) {
-      if (!isAlive) return;
+      if (!isCurrentRun(run) || controller.signal.aborted) return;
       projectsFailed = true;
       console.error('[DaysCounter] 仓库数量拉取失败', err);
     } finally {
-      if (isAlive) projectsLoaded = true;
+      if (isCurrentRun(run)) {
+        projectsLoaded = true;
+        projectsController = null;
+      }
     }
   }
 
-  onMount(() => {
-    isAlive = true;
+  function startCounter(): void {
+    if (isActive) return;
+    isActive = true;
+    activeRun += 1;
     days = computeDays();
     ready = true;
     scheduleMidnightRefresh();
-    void loadProjects();
+    if (!projectsLoaded) {
+      const controller = new AbortController();
+      projectsController = controller;
+      void loadProjects(activeRun, controller);
+    }
+  }
+
+  function stopCounter(): void {
+    if (!isActive) return;
+    isActive = false;
+    activeRun += 1;
+    if (midnightTimer !== null) clearTimeout(midnightTimer);
+    midnightTimer = null;
+    projectsController?.abort();
+    projectsController = null;
+  }
+
+  onMount(() => {
+    if (!desktopOnly) {
+      startCounter();
+      return stopCounter;
+    }
+
+    // 与首页 index.astro 的 max-width: 827px 隐藏断点互补。
+    const desktopQuery = window.matchMedia('(min-width: 828px)');
+    const onDesktopChange = (): void => {
+      if (desktopQuery.matches) startCounter();
+      else stopCounter();
+    };
+    desktopQuery.addEventListener('change', onDesktopChange);
+    onDesktopChange();
 
     return () => {
-      isAlive = false;
-      clearTimeout(midnightTimer);
+      desktopQuery.removeEventListener('change', onDesktopChange);
+      stopCounter();
     };
   });
 </script>
