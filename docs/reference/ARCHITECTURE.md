@@ -267,7 +267,7 @@ src/pages/admin/_admin/js/github.ts commitStaged()
 - 图片上传在浏览器内读成 base64，暂存队列以 `encoding: "base64"` 标记；提交时直接作为 GitHub blob 内容，不再按 UTF-8 编码。
 - 封面上传只把 `./images/...` 路径写入 frontmatter，不显示封面预览；正文上传后自动插入 Markdown。待上传图片和 Markdown 预览使用 object URL，右侧图片库同时展示待上传、已暂存与仓库已有图片；预览按每次渲染独立的图片来源映射解析相对路径，未上传完成时显示占位。图片行显示正文引用次数，封面置顶并标记；封面图片和仍有正文引用的图片不能删除。
 - 提交期间 `adminStore.committing` 为真，暂存与撤销被拒绝，避免提交快照与队列不一致。
-- 站点数据页以结构化表单编辑 `src/data/` 配置：字段声明在 `src/pages/admin/_admin/js/data-schemas.ts`，表单控制器 `src/pages/admin/_admin/js/data-form.ts` 经 `src/pages/admin/_admin/js/ts-literal.ts` 解析远端文本、按表单值写回后暂存进同一队列；表单只改声明过的字段值，文件里未声明的内容原样保留，不提供删除文件。
+- 站点数据页以结构化表单编辑 `src/data/` 配置：字段声明在 `src/pages/admin/_admin/js/data-schemas.ts`，表单控制器 `src/pages/admin/_admin/js/data-form.ts` 经 `src/pages/admin/_admin/js/ts-literal.ts` 解析远端文本、按表单值写回后暂存进同一队列；表单只改声明过的字段值，文件里未声明的内容原样保留，不提供删除文件。文章编辑、分类与站点数据页通过 `src/pages/admin/_admin/js/admin-save-bridge.ts` 向 `src/pages/admin/_admin/components/AdminChanges.svelte` 登记当前页保存处理器与禁用状态；右下角常驻图标保存按钮在全部后台页可见，无保存处理器的页面保持禁用。
 
 ### `window` 上的共享标记
 

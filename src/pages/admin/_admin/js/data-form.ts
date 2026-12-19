@@ -10,6 +10,7 @@ import {
   serializeDataFile,
   type DataFileState,
 } from './data-form-state';
+import { registerAdminSave, updateAdminSaveState } from './admin-save-bridge';
 import { getFileTextOrNull } from './github';
 import { retakeBaseline } from './dirty-guard';
 import { adminStore } from './store';
@@ -139,17 +140,9 @@ export function initDataForm(whenConnected: WhenConnected): Cleanup {
     }
 
     const file = files[activeFileIndex];
-    const save = dataForm.querySelector<HTMLButtonElement>('#admin-data-save');
-    if (save)
-      save.disabled = !fileIsDirty(file) || Boolean(file?.error) || adminStore.state.committing;
-    const status = dataForm.querySelector<HTMLElement>('.data-save-state');
-    if (!status || !file) return;
-    const staged = adminStore.changeOf(file.spec.path);
-    const isDirty = fileIsDirty(file);
-    status.textContent = isDirty ? '未暂存' : staged ? '待提交' : '';
-    status.hidden = !isDirty && !staged;
-    status.classList.toggle('is-dirty', isDirty);
-    status.classList.toggle('is-staged', !isDirty && Boolean(staged));
+    updateAdminSaveState({
+      disabled: !fileIsDirty(file) || Boolean(file?.error) || adminStore.state.committing,
+    });
   }
 
   function renderFileList(signal: AbortSignal): void {
@@ -204,14 +197,6 @@ export function initDataForm(whenConnected: WhenConnected): Cleanup {
       render,
       markDirty: syncDirtyState,
     };
-    const actions = dataNode('div', 'data-actions');
-    actions.appendChild(dataNode('span', 'data-save-state', ''));
-    const save = dataNode('button', 'btn btn--primary', '暂存改动');
-    save.type = 'button';
-    save.id = 'admin-data-save';
-    save.addEventListener('click', saveCurrent, { signal });
-    actions.appendChild(save);
-    dataForm.appendChild(actions);
     renderDataFields(file, file.spec.schema, [], dataForm, host);
     renderFileList(signal);
     syncDirtyState();
@@ -288,6 +273,8 @@ export function initDataForm(whenConnected: WhenConnected): Cleanup {
       saveCurrent();
     }
   }
+
+  cleanups.push(registerAdminSave(saveCurrent));
 
   cleanups.push(
     adminStore.subscribe((state) => {

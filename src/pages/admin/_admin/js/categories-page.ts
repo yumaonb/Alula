@@ -22,6 +22,7 @@ import {
   mapWithConcurrency,
   type Cleanup,
 } from './content-pages-utils';
+import { registerAdminSave, updateAdminSaveState } from './admin-save-bridge';
 import { retakeBaseline } from './dirty-guard';
 import { formatError, getFileTextOrNull, listCategoryMeta, listPostFiles } from './github';
 import { renderRateLimit } from './shell';
@@ -138,6 +139,13 @@ export function initCategoriesPage(): Cleanup {
     error.hidden = !message;
   }
 
+  function syncSaveState(): void {
+    const isBusy = adminStore.state.committing || isLoading;
+    updateAdminSaveState({
+      disabled: !hasLoaded || isBusy || !draft || Boolean(editBlockedReason(selectedRecord())),
+    });
+  }
+
   function expandAncestors(path: string): void {
     const segments = path.split('/');
     for (let index = 1; index < segments.length; index++) {
@@ -178,6 +186,7 @@ export function initCategoriesPage(): Cleanup {
       baseline = '';
       baselineSource = null;
       retakeBaseline();
+      syncSaveState();
       return;
     }
     renderParents();
@@ -215,7 +224,10 @@ export function initCategoriesPage(): Cleanup {
   }
 
   function renderDetails(): void {
-    if (!draft) return;
+    if (!draft) {
+      syncSaveState();
+      return;
+    }
     const record = selectedRecord();
     const isNew = draft.path === null;
     const blocked = editBlockedReason(record);
@@ -238,6 +250,7 @@ export function initCategoriesPage(): Cleanup {
     if (blocked) setError(blocked);
     if (save) save.disabled = Boolean(blocked) || isBusy || !hasLoaded;
     if (cancel) cancel.disabled = isBusy;
+    syncSaveState();
     const status = byId('admin-cat-status');
     if (status) {
       const isStaged = record && adminStore.changeOf(metaPathOf(record.path));
@@ -770,6 +783,7 @@ export function initCategoriesPage(): Cleanup {
     options,
   );
 
+  const unregisterAdminSave = registerAdminSave(() => form.requestSubmit());
   fillDraft(null);
   const unsubscribe = adminStore.subscribe((state) => {
     if (isDisposed) return;
@@ -808,6 +822,7 @@ export function initCategoriesPage(): Cleanup {
     loadRevision++;
     listeners.abort();
     unsubscribe();
+    unregisterAdminSave();
     if (dialog?.open) dialog.close();
   };
 }

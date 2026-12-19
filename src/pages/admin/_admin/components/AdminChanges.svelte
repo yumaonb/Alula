@@ -2,6 +2,11 @@
      用法：<AdminChanges client:idle />（AdminLayout 中，#swup 之外，只水合一次） -->
 <script lang="ts">
   import { commitStaged, formatError } from '../js/github';
+  import {
+    requestAdminSave,
+    subscribeAdminSave,
+    type AdminSaveState,
+  } from '../js/admin-save-bridge';
   import { adminStore, type StagedChange } from '../js/store';
   import { toast } from '../js/toast';
 
@@ -13,6 +18,7 @@
   let result = $state<
     { ok: true; url: string; count: number } | { ok: false; text: string } | null
   >(null);
+  let saveState = $state<AdminSaveState>({ available: false, disabled: true });
 
   function statusOf(change: StagedChange): string {
     if (change.original === null) return '新增';
@@ -59,6 +65,12 @@
       connected = state.connected;
       changes = state.changes;
       if (state.changes.length === 0) open = false;
+    });
+  });
+
+  $effect(() => {
+    return subscribeAdminSave((state) => {
+      saveState = state;
     });
   });
 </script>
@@ -119,37 +131,54 @@
       </div>
     {/if}
 
-    <button
-      class="admin-dock-fab"
-      class:has-changes={changes.length > 0}
-      class:is-open={open}
-      aria-expanded={open}
-      aria-label="待提交改动"
-      onclick={() => (open = !open)}
-    >
-      <svg
-        class="admin-dock-ico admin-dock-ico--clock"
-        viewBox="0 0 24 24"
-        fill="currentColor"
-        aria-hidden="true"
+    <div class="admin-dock-buttons">
+      <button
+        class="admin-dock-save"
+        type="button"
+        title={saveState.available ? '保存' : '当前页面没有可保存内容'}
+        aria-label="保存"
+        disabled={!saveState.available || saveState.disabled}
+        onclick={requestAdminSave}
       >
-        <path
-          d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2m0 18a8 8 0 1 1 8-8a8 8 0 0 1-8 8m1-13h-2v6l5 3l1-1.7l-4-2.3z"
-        />
-      </svg>
-      <svg
-        class="admin-dock-ico admin-dock-ico--close"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        aria-hidden="true"
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path
+            d="M17 3H5C3.89 3 3 3.9 3 5V19C3 20.1 3.89 21 5 21H19C20.1 21 21 20.1 21 19V7L17 3M19 19H5V5H16.17L19 7.83V19M12 12C10.34 12 9 13.34 9 15S10.34 18 12 18 15 16.66 15 15 13.66 12 12 12M6 6H15V10H6V6Z"
+          />
+        </svg>
+      </button>
+
+      <button
+        class="admin-dock-fab"
+        class:has-changes={changes.length > 0}
+        class:is-open={open}
+        aria-expanded={open}
+        aria-label="待提交改动"
+        onclick={() => (open = !open)}
       >
-        <path d="M6 6l12 12M18 6L6 18" />
-      </svg>
-      {#if changes.length > 0}<span class="admin-dock-count">{changes.length}</span>{/if}
-    </button>
+        <svg
+          class="admin-dock-ico admin-dock-ico--clock"
+          viewBox="0 0 24 24"
+          fill="currentColor"
+          aria-hidden="true"
+        >
+          <path
+            d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2m0 18a8 8 0 1 1 8-8a8 8 0 0 1-8 8m1-13h-2v6l5 3l1-1.7l-4-2.3z"
+          />
+        </svg>
+        <svg
+          class="admin-dock-ico admin-dock-ico--close"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          aria-hidden="true"
+        >
+          <path d="M6 6l12 12M18 6L6 18" />
+        </svg>
+        {#if changes.length > 0}<span class="admin-dock-count">{changes.length}</span>{/if}
+      </button>
+    </div>
   </div>
 {/if}
 
@@ -160,8 +189,15 @@
     bottom: 20px;
     z-index: 120;
     display: flex;
-    flex-direction: column;
     align-items: flex-end;
+    justify-content: flex-end;
+    gap: 10px;
+  }
+
+  .admin-dock-buttons {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
     gap: 10px;
   }
 
@@ -178,6 +214,51 @@
     cursor: pointer;
     color: var(--ink);
     box-shadow: var(--admin-shadow);
+  }
+
+  .admin-dock-save {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 46px;
+    height: 46px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    background: var(--panel-bg);
+    color: var(--ink-muted);
+    cursor: pointer;
+    box-shadow: var(--admin-shadow);
+    transition:
+      color var(--t-hover),
+      border-color var(--t-hover),
+      background var(--t-hover);
+  }
+
+  .admin-dock-save:not(:disabled) {
+    border-color: var(--blue);
+    background: var(--blue);
+    color: var(--on-primary);
+  }
+
+  .admin-dock-save:not(:disabled):hover,
+  .admin-dock-save:not(:disabled):focus-visible {
+    border-color: var(--blue-strong);
+    background: var(--blue-strong);
+  }
+
+  .admin-dock-save:focus-visible {
+    outline: 2px solid var(--blue);
+    outline-offset: 2px;
+  }
+
+  .admin-dock-save:disabled {
+    cursor: not-allowed;
+  }
+
+  .admin-dock-save svg {
+    width: 22px;
+    height: 22px;
   }
 
   .admin-dock-fab:hover,
@@ -250,7 +331,7 @@
   }
 
   .admin-dock-panel {
-    width: min(380px, calc(100vw - 40px));
+    width: min(380px, calc(100vw - 96px));
     max-height: min(60vh, 520px);
     overflow-y: auto;
     padding: 14px;
@@ -267,7 +348,7 @@
   @keyframes admin-dock-in {
     from {
       opacity: 0;
-      transform: translateY(6px) scale(0.98);
+      transform: translateX(6px) scale(0.98);
     }
   }
 

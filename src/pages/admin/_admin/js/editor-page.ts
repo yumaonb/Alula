@@ -3,6 +3,7 @@
 
 import { contentAdmin } from './content-admin';
 import { renderMarkdownPreview } from './markdown-preview';
+import { registerAdminSave, updateAdminSaveState } from './admin-save-bridge';
 import {
   byId,
   CONTENT_READ_CONCURRENCY,
@@ -340,6 +341,7 @@ export function initEditorPage(): Cleanup {
       !isReady ||
       adminStore.state.committing ||
       Boolean(media?.isUploading);
+    updateAdminSaveState({ disabled: busy });
     if (saveButton) {
       saveButton.disabled = busy;
       saveButton.setAttribute('aria-busy', String(isSaving || Boolean(media?.isUploading)));
@@ -724,6 +726,8 @@ export function initEditorPage(): Cleanup {
       }
     }
   }
+
+  cleanups.push(registerAdminSave(() => void save()));
 
   function deleteArticle(): void {
     if (!isReady || isLoading || !currentPath) return;

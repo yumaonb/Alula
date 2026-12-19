@@ -90,46 +90,6 @@
   gap: 12px;
 }
 
-.data-actions {
-  position: sticky;
-  top: calc(var(--admin-topbar-h) + 10px);
-  z-index: 40;
-  display: flex;
-  min-height: 52px;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-  margin: 0;
-  padding: 8px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  box-shadow: var(--shadow);
-}
-
-.data-actions .btn {
-  min-height: 36px;
-}
-
-.data-save-state {
-  min-width: 0;
-  overflow: hidden;
-  margin-right: auto;
-  color: var(--ink-muted);
-  font-size: 0.76rem;
-  line-height: 1.4;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.data-save-state.is-dirty {
-  color: var(--cover-ink);
-}
-
-.data-save-state.is-staged {
-  color: var(--success-ink);
-}
-
 .data-section,
 .data-collection {
   min-width: 0;
@@ -550,22 +510,6 @@
 
   .admin-data-skeleton-range {
     grid-template-columns: minmax(0, 1fr) 72px;
-  }
-
-  .data-actions {
-    min-height: 56px;
-    gap: 8px;
-    padding: 7px 8px;
-  }
-
-  .data-actions .btn {
-    min-height: 40px;
-    padding-right: 12px;
-    padding-left: 12px;
-  }
-
-  .data-save-state {
-    flex: 1 1 auto;
   }
 
   .data-toggle {
