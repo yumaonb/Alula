@@ -199,6 +199,13 @@
   background: var(--skeleton);
 }
 
+.admin-data-skeleton-drag {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  background: var(--skeleton);
+}
+
 .admin-data-skeleton-summary {
   width: min(280px, 64%);
   height: 11px;
@@ -326,11 +333,27 @@
   border-top: 1px solid var(--border);
 }
 
+.data-sortable-row {
+  position: relative;
+}
+
+.data-sortable-row.is-dragging {
+  z-index: 4;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.data-rows.is-sorting {
+  position: relative;
+  user-select: none;
+}
+
 .data-row-header {
   display: grid;
   min-width: 0;
   min-height: 44px;
-  grid-template-columns: 32px minmax(0, 1fr) auto;
+  grid-template-columns: 32px 32px minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
   padding: 4px;
@@ -410,6 +433,28 @@
   gap: 2px;
 }
 
+.data-drag-handle {
+  color: var(--ink-muted);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.data-drag-handle:hover,
+.data-drag-handle:focus-visible {
+  background: var(--hover-bg);
+  color: var(--blue-strong);
+}
+
+.data-drag-handle.is-dragging {
+  cursor: grabbing;
+}
+
+.data-drag-handle:disabled {
+  cursor: default;
+  opacity: 0.35;
+}
+
 .data-icon-button {
   display: inline-grid;
   width: 36px;
@@ -434,7 +479,7 @@
   min-width: 0;
   flex-direction: column;
   gap: 16px;
-  padding: 10px 8px 16px 32px;
+  padding: 10px 8px 16px 80px;
 }
 
 .data-row-body[hidden] {
@@ -444,10 +489,20 @@
 .data-string-row {
   display: grid;
   min-width: 0;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
-  margin-top: 8px;
+  padding: 4px;
+  border-top: 1px solid var(--border);
+}
+
+.data-string-row > .input {
+  min-height: 36px;
+}
+
+.data-string-row > .data-drag-handle,
+.data-string-row > .data-row-actions {
+  align-self: center;
 }
 
 .data-empty {
@@ -485,18 +540,23 @@
   }
 
   .data-row-header {
-    grid-template-columns: 28px minmax(0, 1fr);
+    grid-template-columns: 32px 28px minmax(0, 1fr) auto;
     gap: 6px;
     padding: 4px;
   }
 
   .data-row-actions {
-    grid-column: 2;
+    grid-column: 4;
     justify-content: flex-end;
   }
 
   .data-row-body {
-    padding: 10px 4px 14px 28px;
+    padding: 10px 4px 14px 66px;
+  }
+
+  .data-string-row {
+    grid-template-columns: 32px minmax(0, 1fr) auto;
+    gap: 6px;
   }
 
   .admin-data-skeleton-section {

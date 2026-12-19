@@ -10,12 +10,14 @@ import { DATA_PAGE_SPECS } from '../../src/pages/admin/_admin/js/data-schemas.ts
 import {
   createDataItem,
   isDataFileDirty,
-  moveDataItem,
+  moveDataIndex,
+  moveDataItemTo,
   parseDataFile,
   readDataPath,
   serializeDataFile,
   writeDataPath,
 } from '../../src/pages/admin/_admin/js/data-form-state.ts';
+import { resolveSortTarget } from '../../src/pages/admin/_admin/js/data-form-drag.ts';
 import { extractExport } from '../../src/pages/admin/_admin/js/ts-literal.ts';
 
 async function readRepositoryFile(path) {
@@ -123,14 +125,14 @@ test('集合添加与删除都进入 dirty 状态，恢复原值后回到 clean'
 test('数组排序与导航 record 键排序都被 dirty 比较识别', async () => {
   const timelineSpec = DATA_PAGE_SPECS['profile-timeline'].files[0];
   const timeline = parseDataFile(timelineSpec, await readRepositoryFile(timelineSpec.path));
-  timeline.working.timeline = moveDataItem(timeline.working.timeline, 0, 1);
+  timeline.working.timeline = moveDataItemTo(timeline.working.timeline, 0, 1);
   assert.equal(isDataFileDirty(timeline), true);
-  timeline.working.timeline = moveDataItem(timeline.working.timeline, 1, -1);
+  timeline.working.timeline = moveDataItemTo(timeline.working.timeline, 1, 0);
   assert.equal(isDataFileDirty(timeline), false);
 
   const navigationSpec = DATA_PAGE_SPECS['settings-nav'].files[0];
   const navigation = parseDataFile(navigationSpec, await readRepositoryFile(navigationSpec.path));
-  navigation.working.navConfig = moveDataItem(navigation.working.navConfig, 0, 1);
+  navigation.working.navConfig = moveDataItemTo(navigation.working.navConfig, 0, 1);
   assert.equal(isDataFileDirty(navigation), true);
   const serialized = serializeDataFile(navigation);
   assert.deepEqual(
@@ -139,10 +141,55 @@ test('数组排序与导航 record 键排序都被 dirty 比较识别', async ()
   );
 });
 
+test('条目可直接移动到任意目标下标，展开状态随同移动', () => {
+  const value = ['A', 'B', 'C', 'D'];
+  assert.deepEqual(moveDataItemTo(value, 0, 3), ['B', 'C', 'D', 'A']);
+  assert.deepEqual(moveDataItemTo(value, 3, 1), ['A', 'D', 'B', 'C']);
+  assert.deepEqual(
+    ['A', 'B', 'C', 'D'].map((entry) => ({
+      entry,
+      index: moveDataIndex(['A', 'B', 'C', 'D'].indexOf(entry), 0, 2),
+    })),
+    [
+      { entry: 'A', index: 2 },
+      { entry: 'B', index: 0 },
+      { entry: 'C', index: 1 },
+      { entry: 'D', index: 3 },
+    ],
+  );
+});
+
+test('拖拽目标只有跨过中心并超过滞回带后才切换，避免临界点反复抽动', () => {
+  const centers = [0, 40, 80];
+  assert.equal(resolveSortTarget(centers, 25, 0), 0);
+  assert.equal(resolveSortTarget(centers, 27, 0), 1);
+  assert.equal(resolveSortTarget(centers, 15, 1), 1);
+  assert.equal(resolveSortTarget(centers, 13, 1), 0);
+  assert.equal(resolveSortTarget(centers, 65, 1), 1);
+  assert.equal(resolveSortTarget(centers, 67, 1), 2);
+});
+
+test('集合排序使用前置拖拽手柄并移除上下移动按钮', async () => {
+  const collections = await readRepositoryFile(
+    'src/pages/admin/_admin/js/data-form-collections.ts',
+  );
+  const layout = await readRepositoryFile('src/pages/admin/_admin/AdminLayout.astro');
+  const styles = await readRepositoryFile('src/pages/admin/_admin/css/data-admin.css');
+
+  assert.match(collections, /setAttribute\('data-data-drag-handle', ''\)/);
+  assert.doesNotMatch(collections, /dataDataDragHandle/);
+  assert.match(collections, /bindSortableRows\(sortableRows/);
+  assert.doesNotMatch(collections, /appendMoveButtons/);
+  assert.doesNotMatch(collections, /'上移'|'下移'/);
+  assert.match(layout, /data-data-icon="drag"/);
+  assert.match(layout, /mdi:drag-vertical/);
+  assert.match(styles, /\.data-drag-handle\s*\{[\s\S]*touch-action:\s*none;/);
+});
+
 test('嵌套路径写入可创建对象和数组，排序结果可按路径重新读取', () => {
   const value = {};
   writeDataPath(value, ['categories', 0, 'tools'], [{ title: 'A' }, { title: 'B' }]);
-  writeDataPath(value, ['categories', 0, 'tools'], moveDataItem(value.categories[0].tools, 0, 1));
+  writeDataPath(value, ['categories', 0, 'tools'], moveDataItemTo(value.categories[0].tools, 0, 1));
   assert.equal(readDataPath(value, ['categories', 0, 'tools', 0, 'title']), 'B');
   assert.throws(() => writeDataPath(value, ['__proto__', 'polluted'], true), /保留名称/);
 });

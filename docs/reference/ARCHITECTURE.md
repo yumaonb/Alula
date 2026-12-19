@@ -224,6 +224,7 @@ motion 用法守两条约定：
 | `src/pages/admin/_admin/js/editor-markdown-ui.ts` | `src/pages/admin/_admin/js/editor-page.ts` · `src/pages/admin/_admin/js/markdown-editor.ts` | Markdown 工具栏、格式弹窗、快捷键、源码行提示与预览块回跳的 DOM 交互 |
 | `src/pages/admin/_admin/js/editor-media.ts` | `src/pages/admin/_admin/js/editor-page.ts` | 封面及正文图片上传、待上传 / 已暂存 / 仓库图片库合并、引用计数与插入正文；图片库展开时才读取完整图片，预览只读取正文引用图，并协调图片预览资源释放 |
 | `src/pages/admin/_admin/js/data-form.ts` | `src/pages/admin/_admin/js/pages.ts` | 站点数据页共用表单控制器：按 `data-schemas.ts` 的字段声明渲染开关 / 输入 / 可增删列表，经 `ts-literal.ts` 解析与写回，文件里未声明的字段原样保留，改动暂存进待提交队列 |
+| `src/pages/admin/_admin/js/data-form-drag.ts` | `src/pages/admin/_admin/js/data-form-collections.ts` | 集合与字符串列表的前置手柄拖拽排序：按下时缓存固定几何、用 motion 动画让其他行避让、以 6px 滞回避免临界点抖动，落位后再提交并重渲染；方向键、Home、End 也可排序，取消或切页时清理指针捕获和动画 |
 | `src/pages/admin/_admin/js/data-schemas.ts` | `src/pages/admin/_admin/js/data-form.ts` · `src/pages/admin/_admin/js/pages.ts` | 13 个数据页的表单字段声明（页面 → 文件 → 字段）；页面名是否在其中同时决定 `boot()` 是否按表单页分发 |
 | `src/pages/admin/_admin/js/ts-literal.ts` | `src/pages/admin/_admin/js/data-form.ts` | TS 字面量解析 / 序列化：只认 `export const` 的字面量值，替换也只动那段字面量，表达式导出（如 `cacheTTL = 60 * 60 * 1000`）与文件其余内容不碰 |
 

@@ -45,14 +45,23 @@ export function writeDataPath(value: Record<string, unknown>, path: DataPath, ne
   current[path[path.length - 1]] = next;
 }
 
-export function moveDataItem(value: unknown, index: number, offset: number): unknown {
-  const target = index + offset;
+export function moveDataItemTo(value: unknown, index: number, target: number): unknown {
   const entries = Array.isArray(value) ? [...value] : isObject(value) ? Object.entries(value) : [];
   if (!Number.isInteger(index) || !Number.isInteger(target)) return value;
   if (index < 0 || target < 0 || index >= entries.length || target >= entries.length) return value;
   const [item] = entries.splice(index, 1);
   entries.splice(target, 0, item);
   return Array.isArray(value) ? entries : Object.fromEntries(entries);
+}
+
+export function moveDataIndex(index: number, fromIndex: number, targetIndex: number): number {
+  if (!Number.isInteger(index) || !Number.isInteger(fromIndex) || !Number.isInteger(targetIndex)) {
+    return index;
+  }
+  if (index === fromIndex) return targetIndex;
+  if (fromIndex < targetIndex && index > fromIndex && index <= targetIndex) return index - 1;
+  if (targetIndex < fromIndex && index >= targetIndex && index < fromIndex) return index + 1;
+  return index;
 }
 
 export function dataExportEntries(fields: DataField[]): KeyedDataField[] {

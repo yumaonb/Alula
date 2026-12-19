@@ -4,7 +4,14 @@
 import type { DataField } from './data-schemas';
 import type { DataFileState, DataPath } from './data-form-state';
 import { requestAdminConfirm } from './confirm-dialog';
-import { createDataItem, moveDataItem, readDataPath, writeDataPath } from './data-form-state';
+import { bindSortableRows } from './data-form-drag';
+import {
+  createDataItem,
+  moveDataIndex,
+  moveDataItemTo,
+  readDataPath,
+  writeDataPath,
+} from './data-form-state';
 import { dataButton, dataNode } from './data-form-dom';
 import { focusDataControl, renderDataFields, type DataRenderHost } from './data-form-fields';
 
@@ -38,11 +45,15 @@ function pathKey(file: DataFileState, path: DataPath): string {
   return JSON.stringify([file.spec.path, ...path]);
 }
 
-function focusDataRow(key: string, detail = false): void {
+function focusDataRow(key: string, detail = false, handle = false): void {
   const row = [...document.querySelectorAll<HTMLElement>('[data-data-row-key]')].find(
     (element) => element.dataset.dataRowKey === key,
   );
   if (!row) return;
+  if (handle) {
+    row.querySelector<HTMLButtonElement>('[data-data-drag-handle]')?.focus();
+    return;
+  }
   if (!detail) {
     row.querySelector<HTMLButtonElement>('.data-row-summary')?.focus();
     return;
@@ -56,6 +67,17 @@ function focusCollectionAdd(path: DataPath): void {
     (element) => element.dataset.dataAdd === serializedPath,
   );
   button?.focus();
+}
+
+function focusDataStringHandle(path: DataPath): void {
+  const serializedPath = JSON.stringify(path);
+  const input = [...document.querySelectorAll<HTMLInputElement>('[data-data-field-path]')].find(
+    (element) => element.dataset.dataFieldPath === serializedPath,
+  );
+  input
+    ?.closest<HTMLElement>('[data-sortable-row]')
+    ?.querySelector<HTMLButtonElement>('[data-data-drag-handle]')
+    ?.focus();
 }
 
 function remapExpandedItems(
@@ -90,28 +112,19 @@ function remapExpandedItems(
   for (const key of remapped) expanded.add(key);
 }
 
-function appendMoveButtons(
-  parent: HTMLElement,
-  value: unknown,
-  index: number,
-  count: number,
-  write: (next: unknown, target: number) => void,
-  host: DataRenderHost,
-): void {
-  for (const [offset, label, icon] of [
-    [-1, '上移', 'up'],
-    [1, '下移', 'down'],
-  ] as const) {
-    const button = dataButton(
-      label,
-      icon,
-      () => write(moveDataItem(value, index, offset), index + offset),
-      host.signal,
-      true,
-    );
-    button.disabled = index + offset < 0 || index + offset >= count;
-    parent.appendChild(button);
-  }
+function createDragHandle(index: number, count: number): HTMLButtonElement {
+  const handle = dataNode('button', 'btn btn--ghost data-icon-button data-drag-handle');
+  handle.type = 'button';
+  handle.setAttribute('data-data-drag-handle', '');
+  handle.disabled = count < 2;
+  const template = document.querySelector<HTMLTemplateElement>('[data-data-icon="drag"]');
+  if (template) handle.appendChild(template.content.cloneNode(true));
+  handle.setAttribute(
+    'aria-label',
+    count > 1 ? `拖动排序，当前第 ${index + 1} 项，共 ${count} 项` : '当前仅有一项，无需排序',
+  );
+  handle.title = count > 1 ? '拖动排序，也可用方向键' : '至少需要两项才能排序';
+  return handle;
 }
 
 export function renderDataCollection(
@@ -158,11 +171,14 @@ export function renderDataCollection(
   section.appendChild(heading);
   if (items.length === 0) section.appendChild(dataNode('p', 'data-empty', '暂无条目'));
   const rows = dataNode('div', 'data-rows');
+  const sortableRows: HTMLElement[] = [];
   items.forEach((item, index) => {
     const itemPath = [...collectionPath, item.id];
     const key = pathKey(file, itemPath);
-    const row = dataNode('div', 'data-row');
+    const row = dataNode('div', 'data-row data-sortable-row');
     row.dataset.dataRowKey = key;
+    row.dataset.dataSortableRow = '';
+    sortableRows.push(row);
     const header = dataNode('div', 'data-row-header');
     const summary = itemSummary(field, item.value, index);
     const isKnown = field.kind === 'list' || field.fixedKeys.includes(String(item.id));
@@ -188,30 +204,11 @@ export function renderDataCollection(
     expand.appendChild(dataNode('span', '', isKnown ? (isExpanded ? '收起' : '编辑') : '保留'));
     expand.disabled = !isKnown;
     if (!isKnown) detail.textContent = '当前配置保留项';
+    header.appendChild(createDragHandle(index, items.length));
     header.appendChild(dataNode('span', 'data-row-index', String(index + 1).padStart(2, '0')));
     header.appendChild(expand);
-    const actions = dataNode('div', 'data-row-actions');
-    appendMoveButtons(
-      actions,
-      value,
-      index,
-      items.length,
-      (next, target) => {
-        writeDataPath(file.working, collectionPath, next);
-        if (field.kind === 'list') {
-          remapExpandedItems(file, host.expanded, collectionPath, (expandedIndex) => {
-            if (expandedIndex === index) return target;
-            if (expandedIndex === target) return index;
-            return expandedIndex;
-          });
-        }
-        host.render();
-        const nextId = field.kind === 'list' ? target : item.id;
-        focusDataRow(pathKey(file, [...collectionPath, nextId]));
-      },
-      host,
-    );
     if (field.kind === 'list') {
+      const actions = dataNode('div', 'data-row-actions');
       actions.appendChild(
         dataButton(
           '删除条目',
@@ -246,8 +243,8 @@ export function renderDataCollection(
           true,
         ),
       );
+      header.appendChild(actions);
     }
-    header.appendChild(actions);
     row.appendChild(header);
     const body = dataNode('div', 'data-row-body');
     body.id = detailsId;
@@ -268,6 +265,17 @@ export function renderDataCollection(
     }
     if (!isExpanded || !isKnown) row.appendChild(body);
     rows.appendChild(row);
+  });
+  bindSortableRows(sortableRows, host.signal, (fromIndex, targetIndex) => {
+    writeDataPath(file.working, collectionPath, moveDataItemTo(value, fromIndex, targetIndex));
+    if (field.kind === 'list') {
+      remapExpandedItems(file, host.expanded, collectionPath, (expandedIndex) =>
+        moveDataIndex(expandedIndex, fromIndex, targetIndex),
+      );
+    }
+    host.render();
+    const nextId = field.kind === 'list' ? targetIndex : items[fromIndex].id;
+    focusDataRow(pathKey(file, [...collectionPath, nextId]), false, true);
   });
   section.appendChild(rows);
   return section;
@@ -298,8 +306,13 @@ export function renderDataStrings(
   add.dataset.dataAdd = JSON.stringify(valuePath);
   heading.appendChild(add);
   section.appendChild(heading);
+  const rows = dataNode('div', 'data-rows data-string-rows');
+  const sortableRows: HTMLElement[] = [];
   entries.forEach((entry, index) => {
-    const row = dataNode('div', 'data-string-row');
+    const row = dataNode('div', 'data-string-row data-sortable-row');
+    row.dataset.dataSortableRow = '';
+    sortableRows.push(row);
+    row.appendChild(createDragHandle(index, entries.length));
     const input = dataNode('input', 'input');
     input.type = 'text';
     input.value = typeof entry === 'string' ? entry : '';
@@ -317,18 +330,6 @@ export function renderDataStrings(
     );
     row.appendChild(input);
     const actions = dataNode('div', 'data-row-actions');
-    appendMoveButtons(
-      actions,
-      entries,
-      index,
-      entries.length,
-      (next, target) => {
-        writeDataPath(file.working, valuePath, next);
-        host.render();
-        focusDataControl([...valuePath, target]);
-      },
-      host,
-    );
     actions.appendChild(
       dataButton(
         `删除${field.label}`,
@@ -349,7 +350,13 @@ export function renderDataStrings(
       ),
     );
     row.appendChild(actions);
-    section.appendChild(row);
+    rows.appendChild(row);
   });
+  bindSortableRows(sortableRows, host.signal, (fromIndex, targetIndex) => {
+    writeDataPath(file.working, valuePath, moveDataItemTo(entries, fromIndex, targetIndex));
+    host.render();
+    focusDataStringHandle([...valuePath, targetIndex]);
+  });
+  section.appendChild(rows);
   return section;
 }

@@ -102,3 +102,9 @@ html.is-rendering .transition-page {
 :root body.is-dragging-scrollbar * {
   cursor: grabbing;
 }
+
+:root body.is-dragging-data,
+:root body.is-dragging-data * {
+  cursor: grabbing;
+  user-select: none;
+}

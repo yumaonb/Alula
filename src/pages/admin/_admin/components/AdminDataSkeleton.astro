@@ -142,10 +142,10 @@ const rows = [0, 1, 2];
             {rows.map(() => (
               <div class="data-row admin-data-skeleton-row">
                 <div class="data-row-header">
+                  <span class="admin-data-skeleton-drag"></span>
                   <span class="admin-data-skeleton-index"></span>
                   <span class="admin-skeleton-line admin-data-skeleton-summary"></span>
                   <span class="data-row-actions">
-                    <span class="admin-data-skeleton-action"></span>
                     <span class="admin-data-skeleton-action"></span>
                   </span>
                 </div>
@@ -155,9 +155,9 @@ const rows = [0, 1, 2];
         ) : (
           rows.slice(0, 2).map(() => (
             <div class="data-string-row">
+              <span class="admin-data-skeleton-drag"></span>
               <span class="admin-skeleton-line admin-data-skeleton-control"></span>
               <span class="data-row-actions">
-                <span class="admin-data-skeleton-action"></span>
                 <span class="admin-data-skeleton-action"></span>
               </span>
             </div>
