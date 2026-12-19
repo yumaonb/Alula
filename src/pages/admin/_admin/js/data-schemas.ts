@@ -289,7 +289,6 @@ export const DATA_PAGE_SPECS: Record<string, DataPageSpec> = {
                 title: '基本站点',
                 fields: [
                   { kind: 'text', key: 'name', label: '站点名称' },
-                  { kind: 'text', key: 'domain', label: '域名', placeholder: 'example.com' },
                   {
                     kind: 'text',
                     key: 'url',
@@ -349,7 +348,6 @@ export const DATA_PAGE_SPECS: Record<string, DataPageSpec> = {
               { kind: 'text', key: 'name', label: '名称', placeholder: '爱发电' },
               { kind: 'text', key: 'href', label: '链接' },
               { kind: 'textarea', key: 'desc', label: '说明', rows: 2 },
-              { kind: 'text', key: 'icon', label: '图标', placeholder: 'la:heart' },
             ],
           },
           {

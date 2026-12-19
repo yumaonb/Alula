@@ -3,7 +3,6 @@
 
 export interface SiteConfig {
   name: string;
-  domain: string;
   /** 站点绝对地址（含协议）：分享卡、RSS、评论区等需要绝对 URL 的地方统一用它 */
   url: string;
   description: string;
@@ -22,7 +21,6 @@ export interface SiteConfig {
 
 export const site: SiteConfig = {
   name: '羽毛的小屋',
-  domain: 'ym.2v.nz',
   url: 'https://ym.2v.nz',
   description: '记录学习所见，分享技术笔记与项目经验。',
   footerCopyright: 'Copyright © 2026 羽毛. 内容采用 CC BY-NC-SA 4.0 许可',

@@ -5,7 +5,6 @@ export interface SponsorLink {
   name: string;
   href: string;
   desc: string;
-  icon: string;
 }
 
 export interface SponsorList {
@@ -28,7 +27,6 @@ export const sponsorLink: SponsorLink = {
   name: '爱发电',
   href: 'https://www.ifdian.net/a/yumaonb',
   desc: '前往爱发电支持我们的创作',
-  icon: 'la:heart',
 };
 
 export const sponsorList: SponsorList = {
