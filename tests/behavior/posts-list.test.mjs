@@ -283,6 +283,41 @@ test('文章列表读取期间显示可复用的表格骨架行', () => {
   assert.match(controller, /skeletonTemplate\.content\.cloneNode\(true\)/);
 });
 
+test('文章图片库读取期间显示与图片卡片匹配的骨架', () => {
+  const page = readFileSync(
+    new URL('../../src/pages/admin/posts/edit.astro', import.meta.url),
+    'utf8',
+  );
+  const styles = readFileSync(
+    new URL('../../src/pages/admin/_admin/css/content-admin.css', import.meta.url),
+    'utf8',
+  );
+  const controller = readFileSync(
+    new URL('../../src/pages/admin/_admin/js/editor-media.ts', import.meta.url),
+    'utf8',
+  );
+  const mobileStyles = styles.slice(styles.lastIndexOf('@media (max-width: 768px)'));
+
+  assert.match(page, /id="admin-editor-image-loading"[\s\S]*?role="status"/);
+  assert.match(page, /content-image-skeleton-card/);
+  assert.match(page, /content-image-skeleton-preview/);
+  assert.match(page, /content-image-skeleton-copy/);
+  assert.match(page, /content-image-skeleton-action/);
+  assert.match(
+    styles,
+    /\.content-image-skeleton-card\s*\{[^}]*grid-template-columns:\s*56px minmax\(0, 1fr\) auto/s,
+  );
+  assert.match(
+    styles,
+    /\.content-image-skeleton-preview\s*\{[^}]*width:\s*56px;[^}]*height:\s*56px;/s,
+  );
+  assert.match(
+    mobileStyles,
+    /\.content-image-skeleton-preview\s*\{[^}]*width:\s*48px;[^}]*height:\s*48px;/s,
+  );
+  assert.match(controller, /loading\?\.classList\.toggle\('is-hidden', !isLoading\)/);
+});
+
 test('搜索输入：合并连续输入，支持立即执行与取消过期搜索', (context) => {
   context.mock.timers.enable({ apis: ['setTimeout'] });
   let renderCount = 0;

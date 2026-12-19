@@ -21,7 +21,11 @@ import './_admin/css/categories-admin.css';
       </button>
     </div>
 
-    <section class="category-admin-shell admin-needs-conn" aria-label="分类管理工作台">
+    <section
+      class="category-admin-shell admin-needs-conn"
+      aria-label="分类管理工作台"
+      aria-busy="true"
+    >
       <header class="category-admin-toolbar">
         <div>
           <h2 class="category-admin-heading">分类目录</h2>
@@ -84,23 +88,23 @@ import './_admin/css/categories-admin.css';
         <section class="category-admin-tree-panel" aria-label="分类树">
           <ul class="category-admin-tree" id="admin-cats-list" role="tree" aria-label="分类目录">
             <li class="category-admin-loading" aria-hidden="true">
-              <span class="category-admin-skeleton-toggle"></span>
+              <span class="admin-skeleton-line category-admin-skeleton-toggle"></span>
               <span class="admin-skeleton-line category-admin-skeleton-line"></span>
             </li>
             <li class="category-admin-loading" aria-hidden="true">
-              <span class="category-admin-skeleton-toggle"></span>
+              <span class="admin-skeleton-line category-admin-skeleton-toggle"></span>
               <span class="admin-skeleton-line category-admin-skeleton-line"></span>
             </li>
             <li class="category-admin-loading" aria-hidden="true">
-              <span class="category-admin-skeleton-toggle"></span>
+              <span class="admin-skeleton-line category-admin-skeleton-toggle"></span>
               <span class="admin-skeleton-line category-admin-skeleton-line"></span>
             </li>
             <li class="category-admin-loading" aria-hidden="true">
-              <span class="category-admin-skeleton-toggle"></span>
+              <span class="admin-skeleton-line category-admin-skeleton-toggle"></span>
               <span class="admin-skeleton-line category-admin-skeleton-line"></span>
             </li>
             <li class="category-admin-loading" aria-hidden="true">
-              <span class="category-admin-skeleton-toggle"></span>
+              <span class="admin-skeleton-line category-admin-skeleton-toggle"></span>
               <span class="admin-skeleton-line category-admin-skeleton-line"></span>
             </li>
           </ul>
@@ -113,7 +117,7 @@ import './_admin/css/categories-admin.css';
                 <span class="admin-skeleton-line category-admin-skeleton-heading"></span>
                 <span class="admin-skeleton-line category-admin-skeleton-path"></span>
               </div>
-              <span class="category-admin-skeleton-action"></span>
+              <span class="admin-skeleton-line category-admin-skeleton-action"></span>
             </div>
             <div class="category-admin-edit-fields">
               <span class="admin-skeleton-line category-admin-skeleton-label"></span>
@@ -122,8 +126,8 @@ import './_admin/css/categories-admin.css';
               <span class="admin-skeleton-line category-admin-skeleton-control category-admin-skeleton-control--large"></span>
             </div>
             <footer class="category-admin-form-actions">
-              <span class="category-admin-skeleton-action"></span>
-              <span class="category-admin-skeleton-action"></span>
+              <span class="admin-skeleton-line category-admin-skeleton-action"></span>
+              <span class="admin-skeleton-line category-admin-skeleton-action"></span>
             </footer>
           </div>
           <div class="category-admin-empty" id="admin-cat-empty">

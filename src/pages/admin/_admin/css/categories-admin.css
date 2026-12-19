@@ -271,7 +271,8 @@
   height: 10px;
 }
 
-.category-admin-loading:nth-child(2n) .category-admin-skeleton-line {
+.category-admin-loading:nth-child(2n)
+  .category-admin-skeleton-line:not(.category-admin-skeleton-toggle) {
   width: 48%;
 }
 
@@ -319,7 +320,6 @@
   width: 88px;
   height: 36px;
   border-radius: var(--radius-sm);
-  background: var(--skeleton);
 }
 
 .category-admin-detail {

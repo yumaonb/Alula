@@ -47,7 +47,9 @@ export function initCategoriesPage(): Cleanup {
   const root = requiredElement(
     document.querySelector<HTMLElement>('[data-admin-page="categories"]'),
   );
+  const shell = requiredElement(document.querySelector<HTMLElement>('.category-admin-shell'));
   const list = requiredElement(byId<HTMLUListElement>('admin-cats-list'));
+  const treeSkeleton = Array.from(list.children, (item) => item.cloneNode(true));
   const form = requiredElement(byId<HTMLFormElement>('admin-cat-form'));
   const name = requiredElement(byId<HTMLInputElement>('admin-cat-name'));
   const description = requiredElement(byId<HTMLTextAreaElement>('admin-cat-description'));
@@ -341,8 +343,16 @@ export function initCategoriesPage(): Cleanup {
     if (bulkDelete) bulkDelete.disabled = selectedPaths.size === 0 || adminStore.state.committing;
   }
 
+  function renderTreeSkeleton(): void {
+    visibleSelectablePaths = [];
+    list.replaceChildren(...treeSkeleton.map((item) => item.cloneNode(true)));
+  }
+
   function renderTree(): void {
-    if (isLoading) return;
+    if (isLoading) {
+      renderTreeSkeleton();
+      return;
+    }
     const query = filter.value.trim();
     const visibleTree = filterCategoryTree(tree, query);
     visibleSelectablePaths = [];
@@ -659,7 +669,7 @@ export function initCategoriesPage(): Cleanup {
     hasLoaded = false;
     isLoading = false;
     hasLoadError = false;
-    root.removeAttribute('aria-busy');
+    shell.removeAttribute('aria-busy');
     remotePosts = new Set();
     remoteMetaPaths = new Set();
     remoteSources = new Map();
@@ -685,12 +695,13 @@ export function initCategoriesPage(): Cleanup {
       adminStore.state.connected &&
       workspaceKey === key;
     isLoading = true;
-    root.setAttribute('aria-busy', 'true');
+    shell.setAttribute('aria-busy', 'true');
     hasLoadError = false;
     setText('admin-cats-count', '加载中…');
     if (add) add.disabled = true;
     if (multiselect) multiselect.disabled = true;
     renderDetails();
+    renderTree();
     try {
       const [posts, metadata] = await Promise.all([
         listPostFiles(config.branch),
@@ -724,7 +735,7 @@ export function initCategoriesPage(): Cleanup {
     } finally {
       if (isCurrent()) {
         isLoading = false;
-        root.removeAttribute('aria-busy');
+        shell.removeAttribute('aria-busy');
         refresh();
         renderRateLimit();
       }

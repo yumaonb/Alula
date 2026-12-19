@@ -27,10 +27,14 @@ test('分类管理在树与详情区等待数据时显示布局骨架', () => {
     'utf8',
   );
 
+  assert.match(page, /class="category-admin-shell admin-needs-conn"[\s\S]*?aria-busy="true"/);
   assert.match(page, /category-admin-detail-skeleton/);
   assert.match(page, /category-admin-skeleton-line/);
-  assert.match(controller, /root\.setAttribute\('aria-busy', 'true'\)/);
-  assert.match(controller, /root\.removeAttribute\('aria-busy'\)/);
+  assert.match(controller, /function renderTreeSkeleton\(\)/);
+  assert.match(controller, /if \(isLoading\) \{\s*renderTreeSkeleton\(\);\s*return;\s*\}/);
+  assert.match(controller, /shell\.setAttribute\('aria-busy', 'true'\)/);
+  assert.match(controller, /shell\.removeAttribute\('aria-busy'\)/);
+  assert.doesNotMatch(controller, /root\.(?:set|remove)Attribute\('aria-busy'/);
 });
 
 function change(path, content, original = null) {

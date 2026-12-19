@@ -617,9 +617,29 @@ import '../_admin/css/content-admin.css';
               data-no-dirty
             />
             <div class="content-image-library" id="admin-editor-image-library">
-              <p class="content-image-library-state" id="admin-editor-image-loading">
-                正在读取文章图片…
-              </p>
+              <div
+                class="content-image-library-loading"
+                id="admin-editor-image-loading"
+                role="status"
+                aria-label="正在读取文章图片"
+              >
+                <div class="content-image-skeleton-card" aria-hidden="true">
+                  <span class="admin-skeleton-line content-image-skeleton-preview"></span>
+                  <div class="content-image-skeleton-copy">
+                    <span class="admin-skeleton-line content-image-skeleton-title"></span>
+                    <span class="admin-skeleton-line content-image-skeleton-meta"></span>
+                  </div>
+                  <span class="admin-skeleton-line content-image-skeleton-action"></span>
+                </div>
+                <div class="content-image-skeleton-card" aria-hidden="true">
+                  <span class="admin-skeleton-line content-image-skeleton-preview"></span>
+                  <div class="content-image-skeleton-copy">
+                    <span class="admin-skeleton-line content-image-skeleton-title"></span>
+                    <span class="admin-skeleton-line content-image-skeleton-meta"></span>
+                  </div>
+                  <span class="admin-skeleton-line content-image-skeleton-action"></span>
+                </div>
+              </div>
               <p class="content-image-library-state is-hidden" id="admin-editor-image-empty">
                 当前文章还没有图片
               </p>
