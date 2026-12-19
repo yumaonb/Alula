@@ -143,6 +143,7 @@ pnpm test      # 只跑两类检测（quality + behavior），不看格式与类
 - 跨模块共享状态：声明在一处、赋值在一处、读取处做类型判断（现有范式：`breakpoint.ts` → `window.__onEnterDesktop`）。
 - 定时器与 `requestAnimationFrame` 必须有退出条件。
 - 网络请求：同一数据加缓存 / 去重；失败要有兜底（降级、占位或重试），并带上下文前缀记录。
+- 交互确认、错误提示与信息提示默认使用项目自定义 UI，禁止新增 `window.alert()` / `window.confirm()` / `window.prompt()`；只有 `beforeunload`、系统文件选择器等浏览器安全或系统级 UI 无法替代时才允许保留，并在代码与文档中说明原因。
 
 ### 7. 内容
 

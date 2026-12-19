@@ -207,7 +207,8 @@ motion 用法守两条约定：
 | `src/pages/admin/_admin/js/shell.ts` | `AdminLayout` | 后台连接与仓库状态：连接校验、连接弹窗、暂存恢复确认、连接信息和速率限制展示、分支头刷新；不负责导航状态 |
 | `src/pages/admin/_admin/js/shell-navigation.ts` | `shell.ts` · `pages.ts` | 后台导航运行时：当前项高亮、单组展开的二级菜单、移动侧栏抽屉、子菜单高度测量与 motion 预热；供页面控制器按当前路径同步高亮和展开状态 |
 | `src/pages/admin/_admin/js/admin-navigation.ts` | `src/pages/admin/_admin/components/AdminNav.astro` · `src/pages/admin/_admin/js/pages.ts` | 后台导航路径匹配：最长路径优先，支持旧个人资料路由归并，避免相似前缀误命中 |
-| `src/pages/admin/_admin/js/dirty-guard.ts` | `AdminLayout`（副作用引入）· `pages.ts` · `data-form.ts` | 后台「未暂存修改」的离开拦截：swup 站内跳转不触发浏览器卸载，在捕获阶段拦后台内链接点击（取消时 `preventDefault` + `stopPropagation`，swup 的点击委托不检查 `defaultPrevented`）；刷新 / 关页 / 跳出后台（整页加载）走 `beforeunload`，含已暂存未提交的改动。「未暂存」判定只有通用基线一个来源：对 `#swup` 内的 `input` / `textarea` / `select` 自动拍快照、偏离即脏，新页面免登记默认就有离开提示；新增控件由 MutationObserver 在入 DOM 瞬间拍基线（JS 晚渲染与动态生成的控件不漏拍）；表单控制器在暂存成功后调 `retakeBaseline()` 推进基线（暂存不改控件值）；值变化不属于业务数据的控件（筛选框、路径输入等）挂 `data-no-dirty` 排除 |
+| `src/pages/admin/_admin/js/dirty-guard.ts` | `AdminLayout`（副作用引入）· `pages.ts` · `data-form.ts` · `confirm-dialog.ts` | 后台「未暂存修改」的离开拦截：站内后台链接先阻止默认导航，使用 `confirm-dialog.ts` 的自定义确认后再继续点击；刷新 / 关页 / 跳出后台（整页加载）仍走浏览器唯一可用的 `beforeunload` 安全提示，含已暂存未提交的改动。「未暂存」判定只有通用基线一个来源：对 `#swup` 内的 `input` / `textarea` / `select` 自动拍快照、偏离即脏，新页面免登记默认就有离开提示；新增控件由 MutationObserver 在入 DOM 瞬间拍基线（JS 晚渲染与动态生成的控件不漏拍）；表单控制器在暂存成功后调 `retakeBaseline()` 推进基线（暂存不改控件值）；值变化不属于业务数据的控件（筛选框、路径输入等）挂 `data-no-dirty` 排除 |
+| `src/pages/admin/_admin/js/confirm-dialog.ts` | `AdminLayout` · `categories-page.ts` · `data-form-collections.ts` · `dirty-guard.ts` | 后台统一自定义确认弹窗：负责标题、说明、确认 / 取消按钮、Esc / 点击遮罩取消与关闭后焦点归还；普通业务确认不得退回浏览器原生 `confirm` |
 | `src/pages/admin/_admin/js/toast.ts` | `src/pages/admin/_admin/js/shell.ts` · `src/pages/admin/_admin/js/categories-page.ts` · `src/pages/admin/_admin/js/editor-page.ts` · `src/pages/admin/_admin/js/posts-list-page.ts` · `src/pages/admin/_admin/js/data-form.ts` · `AdminChanges` | 后台顶部提示队列：右上角堆叠（新提示排下边、最旧最先消失）、右侧滑入滑出、底部进度条倒计时、悬停 / 聚焦暂停、最多同屏 5 条；挂在 `#admin-toast-stack`（`#swup` 之外，切页不丢） |
 | `src/pages/admin/_admin/js/pages.ts` | `AdminLayout` | 后台页面控制器：按 `data-admin-page` 动态加载工作台、文章列表、分类、文章编辑与数据表单；切页时清理旧控制器并忽略过期加载，同时同步顶栏标题与侧栏状态 |
 | `src/pages/admin/_admin/js/admin-page-lifecycle.ts` | `src/pages/admin/_admin/js/pages.ts` | 异步页面控制器生命周期：切页时清理当前控制器，阻止已过期的动态导入初始化新页面 |
@@ -225,6 +226,8 @@ motion 用法守两条约定：
 | `src/pages/admin/_admin/js/data-form.ts` | `src/pages/admin/_admin/js/pages.ts` | 站点数据页共用表单控制器：按 `data-schemas.ts` 的字段声明渲染开关 / 输入 / 可增删列表，经 `ts-literal.ts` 解析与写回，文件里未声明的字段原样保留，改动暂存进待提交队列 |
 | `src/pages/admin/_admin/js/data-schemas.ts` | `src/pages/admin/_admin/js/data-form.ts` · `src/pages/admin/_admin/js/pages.ts` | 13 个数据页的表单字段声明（页面 → 文件 → 字段）；页面名是否在其中同时决定 `boot()` 是否按表单页分发 |
 | `src/pages/admin/_admin/js/ts-literal.ts` | `src/pages/admin/_admin/js/data-form.ts` | TS 字面量解析 / 序列化：只认 `export const` 的字面量值，替换也只动那段字面量，表达式导出（如 `cacheTTL = 60 * 60 * 1000`）与文件其余内容不碰 |
+
+后台弹窗约定：确认、错误和信息提示默认使用后台自己的 UI。只有 `beforeunload` 这类浏览器安全保护，以及访问本地文件必须调用的系统文件选择器，可以保留浏览器或系统原生界面；普通业务确认不得新增 `window.alert()`、`window.confirm()` 或 `window.prompt()`。
 
 > 断点数值不设共享常量模块，直接写在用到的文件里（769 在 `nav/breakpoint.ts` / `src/features/posts/scripts/drawer.ts`，1150 / 768 / 850 在 `src/features/posts/scripts/swup-widgets.ts`），各自的注释标明要同改哪些 CSS 与组件。
 

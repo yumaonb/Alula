@@ -116,6 +116,7 @@ function setPanel(open: boolean): void {
   toggle?.setAttribute('aria-expanded', open ? 'true' : 'false');
 
   if (!open) return;
+  setConnectionError('');
 
   // 请求会刷新额度缓存，打开弹窗时同步到展示值。
   renderRateLimit();
@@ -201,19 +202,36 @@ async function requestStoredChangesRestore(
   return choice;
 }
 
+function setConnectionError(message: string, targetId = ''): void {
+  const error = document.getElementById('admin-conn-error');
+  const repo = document.getElementById('admin-repo-input');
+  const token = document.getElementById('admin-token');
+  if (error) {
+    error.textContent = message;
+    error.hidden = !message;
+  }
+  repo?.removeAttribute('aria-invalid');
+  token?.removeAttribute('aria-invalid');
+  if (!message) return;
+  const target = document.getElementById(targetId);
+  target?.setAttribute('aria-invalid', 'true');
+  (target as HTMLInputElement | null)?.focus();
+}
+
 async function submit(): Promise<void> {
   normalizeRepoField();
   const parsed = parseRepoInput(inputValue('admin-repo-input'));
   const token = inputValue('admin-token');
 
   if (!parsed) {
-    toast('仓库要写成「所有者/仓库名」，或直接粘仓库链接', 'error');
+    setConnectionError('请填写正确的仓库地址，例如 owner/repository。', 'admin-repo-input');
     return;
   }
   if (!token) {
-    toast('还没填访问令牌', 'error');
+    setConnectionError('请填写访问令牌。', 'admin-token');
     return;
   }
+  setConnectionError('');
 
   setBusy(true);
   try {
@@ -271,6 +289,9 @@ export function initShell(): void {
   });
 
   document.getElementById('admin-repo-input')?.addEventListener('blur', normalizeRepoField);
+  for (const id of ['admin-repo-input', 'admin-token']) {
+    document.getElementById(id)?.addEventListener('input', () => setConnectionError(''));
+  }
 
   document.getElementById('admin-restore-keep')?.addEventListener('click', () => {
     settleRestorePanel(true);

@@ -14,6 +14,7 @@
 // 新增控件由 MutationObserver 在入 DOM 瞬间拍基线（JS 晚渲染、动态生成的控件不漏拍）。
 // 值变化不属于业务数据的控件（筛选框、路径输入等）挂 data-no-dirty 排除。
 
+import { requestAdminConfirm } from './confirm-dialog';
 import { adminStore } from './store';
 import { toast } from './toast';
 
@@ -102,10 +103,22 @@ function isAdminPath(href: string): boolean {
  * 只拦「后台内 → 后台」的链接点击：
  * - 带修饰键 / 新标签 / 下载 / 纯锚点：不产生当前页导航，不拦；
  * - 跳出后台的链接交给 beforeunload 的浏览器原生弹窗；
- * - 取消时 preventDefault 与 stopPropagation 都要：swup 的点击委托挂在
+ * - 后台内链接先阻止默认行为，确认后重放点击；swup 的点击委托挂在
  *   documentElement 的冒泡阶段且不检查 defaultPrevented，只拦默认行为挡不住它换内容。
  */
-function onLinkClick(e: MouseEvent): void {
+let isConfirmingNavigation = false;
+
+async function onLinkClick(e: MouseEvent): Promise<void> {
+  if (isConfirmingNavigation) {
+    // 自行重放的 click 要放行给 swup；确认框打开期间的其它可信点击仍挡住。
+    const isInsideConfirm =
+      e.target instanceof Element && e.target.closest('#admin-confirm-dialog') !== null;
+    if (e.isTrusted && !isInsideConfirm) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    return;
+  }
   if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
     return;
   }
@@ -122,12 +135,22 @@ function onLinkClick(e: MouseEvent): void {
   ) {
     return;
   }
-  if (window.confirm('当前页面有未暂存的修改，离开会丢弃它们，确定离开？')) {
-    toast('已丢弃未暂存的修改');
-    return;
-  }
   e.preventDefault();
   e.stopPropagation();
+  isConfirmingNavigation = true;
+  try {
+    const shouldLeave = await requestAdminConfirm({
+      title: '离开当前页面？',
+      message: '当前页面还有未暂存的修改，离开后这些内容会丢失。',
+      confirmLabel: '放弃并离开',
+    });
+    if (shouldLeave && link.isConnected) {
+      toast('已丢弃未暂存的修改');
+      link.click();
+    }
+  } finally {
+    isConfirmingNavigation = false;
+  }
 }
 
 /** 未暂存修改或已暂存未提交的改动都在内存里，刷新/关页会丢 */

@@ -27,6 +27,7 @@ import { retakeBaseline } from './dirty-guard';
 import { formatError, getFileTextOrNull, listCategoryMeta, listPostFiles } from './github';
 import { renderRateLimit } from './shell';
 import { adminStore } from './store';
+import { requestAdminConfirm } from './confirm-dialog';
 import { toast } from './toast';
 
 interface CategoryDraft {
@@ -117,8 +118,13 @@ export function initCategoriesPage(): Cleanup {
     return draft !== null && JSON.stringify(readDraft()) !== baseline;
   }
 
-  function acceptDiscard(): boolean {
-    return !isDirty() || window.confirm('当前分类有未保存的修改，确定丢弃并继续？');
+  async function acceptDiscard(): Promise<boolean> {
+    if (!isDirty()) return true;
+    return requestAdminConfirm({
+      title: '放弃分类修改？',
+      message: '当前分类还有未保存的修改，放弃后这些内容会丢失。',
+      confirmLabel: '放弃修改',
+    });
   }
 
   function selectedRecord(): CategoryRecord | undefined {
@@ -201,10 +207,14 @@ export function initCategoriesPage(): Cleanup {
     retakeBaseline();
   }
 
-  function openCategory(path: string, shouldConfirm = true, focusDetails = false): void {
+  async function openCategory(
+    path: string,
+    shouldConfirm = true,
+    focusDetails = false,
+  ): Promise<void> {
     const record = categories.find((item) => item.path === path);
     if (!record || (draft?.path === path && shouldConfirm)) return;
-    if (shouldConfirm && !acceptDiscard()) return;
+    if (shouldConfirm && !(await acceptDiscard())) return;
     const meta = categoryMetaValue(record);
     expandAncestors(path);
     fillDraft({ path, parent: '', slug: '', name: meta.name, description: meta.description });
@@ -213,8 +223,8 @@ export function initCategoriesPage(): Cleanup {
       form.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
-  function openNewCategory(parentPath = ''): void {
-    if (!hasLoaded || adminStore.state.committing || !acceptDiscard()) return;
+  async function openNewCategory(parentPath = ''): Promise<void> {
+    if (!hasLoaded || adminStore.state.committing || !(await acceptDiscard())) return;
     returnPath = draft?.path ?? null;
     if (parentPath) expandAncestors(parentPath);
     if (parentPath) expandedPaths.add(parentPath);
@@ -462,7 +472,7 @@ export function initCategoriesPage(): Cleanup {
     }
     if (!draft && categories.length > 0) {
       const requested = new URLSearchParams(window.location.search).get('category');
-      openCategory(
+      void openCategory(
         categories.some((record) => record.path === requested) ? requested! : tree[0].path,
         false,
       );
@@ -528,7 +538,7 @@ export function initCategoriesPage(): Cleanup {
     returnPath = null;
     expandAncestors(path);
     refresh();
-    openCategory(path, false);
+    void openCategory(path, false);
     toast('分类已加入待提交改动');
   }
 
@@ -556,9 +566,9 @@ export function initCategoriesPage(): Cleanup {
         reasons.length > 0 || pendingDelete.length === 0 || adminStore.state.committing;
   }
 
-  function openDelete(paths: string[]): void {
+  async function openDelete(paths: string[]): Promise<void> {
     if (!dialog) return;
-    if (isDirty() && !acceptDiscard()) return;
+    if (isDirty() && !(await acceptDiscard())) return;
     if (isDirty()) {
       fillDraft(null);
       refresh();
@@ -601,11 +611,26 @@ export function initCategoriesPage(): Cleanup {
     toast(`已将 ${paths.length} 个分类加入待提交改动`);
   }
 
-  function onClick(event: MouseEvent): void {
+  async function cancelEditing(): Promise<void> {
+    if (!(await acceptDiscard())) return;
+    const path = draft?.path ?? returnPath;
+    returnPath = null;
+    if (path && categories.some((record) => record.path === path)) {
+      await openCategory(path, false);
+    } else {
+      fillDraft(null);
+      refresh();
+    }
+  }
+
+  async function onClick(event: MouseEvent): Promise<void> {
     const raw = event.target as Node | null;
     const target = raw instanceof Element ? raw : raw?.parentElement;
     const open = target?.closest<HTMLElement>('[data-category-open]');
-    if (open) return openCategory(open.dataset.categoryOpen ?? '', true, true);
+    if (open) {
+      await openCategory(open.dataset.categoryOpen ?? '', true, true);
+      return;
+    }
     const toggle = target?.closest<HTMLElement>('[data-category-toggle]');
     if (toggle) {
       const path = toggle.dataset.categoryToggle ?? '';
@@ -627,10 +652,6 @@ export function initCategoriesPage(): Cleanup {
     if (target.checked) selectedPaths.add(path);
     else selectedPaths.delete(path);
     syncSelection();
-  }
-
-  function onViewPostsClick(event: MouseEvent): void {
-    if (isDirty() && !acceptDiscard()) event.preventDefault();
   }
 
   function reset(): void {
@@ -710,10 +731,11 @@ export function initCategoriesPage(): Cleanup {
     }
   }
 
-  root.addEventListener('click', onClick, options);
-  byId<HTMLAnchorElement>('admin-cat-view-posts')?.addEventListener(
+  root.addEventListener(
     'click',
-    onViewPostsClick,
+    (event) => {
+      void onClick(event);
+    },
     options,
   );
   list.addEventListener('change', onSelection, options);
@@ -721,26 +743,31 @@ export function initCategoriesPage(): Cleanup {
   form.addEventListener('input', onFormInput, options);
   form.addEventListener('change', onFormInput, options);
   form.addEventListener('submit', onSubmit, options);
-  add?.addEventListener('click', () => openNewCategory(), options);
-  addChild?.addEventListener('click', () => openNewCategory(draft?.path ?? ''), options);
+  add?.addEventListener(
+    'click',
+    () => {
+      void openNewCategory();
+    },
+    options,
+  );
+  addChild?.addEventListener(
+    'click',
+    () => {
+      void openNewCategory(draft?.path ?? '');
+    },
+    options,
+  );
   cancel?.addEventListener(
     'click',
     () => {
-      if (!acceptDiscard()) return;
-      const path = draft?.path ?? returnPath;
-      returnPath = null;
-      if (path && categories.some((record) => record.path === path)) openCategory(path, false);
-      else {
-        fillDraft(null);
-        refresh();
-      }
+      void cancelEditing();
     },
     options,
   );
   remove?.addEventListener(
     'click',
     () => {
-      if (draft?.path) openDelete([draft.path]);
+      if (draft?.path) void openDelete([draft.path]);
     },
     options,
   );
@@ -764,7 +791,13 @@ export function initCategoriesPage(): Cleanup {
     },
     options,
   );
-  bulkDelete?.addEventListener('click', () => openDelete([...selectedPaths]), options);
+  bulkDelete?.addEventListener(
+    'click',
+    () => {
+      void openDelete([...selectedPaths]);
+    },
+    options,
+  );
   deleteConfirm?.addEventListener('click', confirmDelete, options);
   deleteCancel?.addEventListener('click', closeDelete, options);
   deleteClose?.addEventListener('click', closeDelete, options);

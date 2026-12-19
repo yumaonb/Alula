@@ -53,7 +53,7 @@ const { part } = Astro.props;
           </button>
         </div>
 
-        <form class="admin-conn-form" id="admin-conn-form" autocomplete="on">
+        <form class="admin-conn-form" id="admin-conn-form" autocomplete="on" novalidate>
           <label class="field">
             <span class="field-label">仓库</span>
             <input
@@ -64,7 +64,7 @@ const { part } = Astro.props;
               autocomplete="username"
               placeholder={adminRepo}
               value={adminRepo}
-              required
+              aria-required="true"
             />
           </label>
           <p class="admin-conn-hint">直接粘仓库链接也行，会自动取其中的所有者与仓库名。</p>
@@ -78,13 +78,14 @@ const { part } = Astro.props;
               type="password"
               autocomplete="current-password"
               placeholder="github_pat_..."
-              required
+              aria-required="true"
             />
           </label>
           <p class="admin-conn-hint">
             需要 Contents
             读写权限的细粒度令牌。令牌只存在当前页面内存里，刷新即清空。分支按仓库默认分支走。
           </p>
+          <p class="admin-conn-error" id="admin-conn-error" role="alert" hidden></p>
 
           <div class="admin-conn-actions">
             <button class="btn btn--primary" id="admin-conn-submit" type="submit">

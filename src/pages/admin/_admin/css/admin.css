@@ -128,6 +128,70 @@
   box-shadow: var(--admin-shadow);
 }
 
+.admin-confirm-dialog {
+  width: min(440px, calc(100vw - 32px));
+  max-width: none;
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--admin-shadow);
+}
+
+.admin-confirm-dialog::backdrop {
+  background: var(--mask);
+}
+
+.admin-confirm-dialog-card {
+  padding: 20px;
+}
+
+.admin-confirm-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.admin-confirm-dialog-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.admin-confirm-dialog-message {
+  margin: 16px 0 0;
+  color: var(--ink-muted);
+  line-height: 1.65;
+}
+
+.admin-confirm-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.admin-confirm-dialog-actions .btn {
+  min-width: 72px;
+  justify-content: center;
+}
+
+.admin-confirm-dialog-actions .btn.admin-confirm-danger {
+  border-color: var(--red);
+  background: var(--red);
+  color: var(--on-primary);
+}
+
+.admin-confirm-dialog-actions .btn.admin-confirm-danger:hover:not(:disabled),
+.admin-confirm-dialog-actions .btn.admin-confirm-danger:focus-visible {
+  border-color: var(--red-strong);
+  background: var(--red-strong);
+  color: var(--on-primary);
+}
+
 .admin-modal-head {
   display: flex;
   align-items: center;
@@ -151,6 +215,17 @@
 #admin-conn-panel:not(.is-connected) .admin-repo-status,
 #admin-conn-panel:not(.is-connected) .admin-modal-title--status {
   display: none;
+}
+
+.admin-conn-error {
+  margin-top: 10px;
+  color: var(--red);
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+
+.admin-conn-form .input[aria-invalid='true'] {
+  border-color: var(--red);
 }
 
 .admin-conn-hint {

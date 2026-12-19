@@ -90,6 +90,37 @@ const isProfilePage = Astro.url.pathname.startsWith('/admin/profile/');
     <AdminChanges client:idle />
     <CustomScrollbar />
     <div class="admin-toast-stack" id="admin-toast-stack" aria-live="polite"></div>
+    <dialog
+      class="admin-confirm-dialog"
+      id="admin-confirm-dialog"
+      aria-labelledby="admin-confirm-title"
+      aria-describedby="admin-confirm-message"
+    >
+      <div class="admin-confirm-dialog-card">
+        <header class="admin-confirm-dialog-head">
+          <h2 class="admin-confirm-dialog-title" id="admin-confirm-title">
+            确认操作
+          </h2>
+          <button
+            class="admin-modal-close"
+            id="admin-confirm-cancel-close"
+            type="button"
+            aria-label="取消"
+          >
+            <Icon is:inline name="mdi:close" />
+          </button>
+        </header>
+        <p class="admin-confirm-dialog-message" id="admin-confirm-message"></p>
+        <footer class="admin-confirm-dialog-actions">
+          <button class="btn" id="admin-confirm-cancel" type="button">
+            取消
+          </button>
+          <button class="btn btn--primary" id="admin-confirm-accept" type="button">
+            确定
+          </button>
+        </footer>
+      </div>
+    </dialog>
     <template data-data-icon="add">
       <Icon is:inline name="mdi:plus" />
     </template>

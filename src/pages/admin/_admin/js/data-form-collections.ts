@@ -3,6 +3,7 @@
 
 import type { DataField } from './data-schemas';
 import type { DataFileState, DataPath } from './data-form-state';
+import { requestAdminConfirm } from './confirm-dialog';
 import { createDataItem, moveDataItem, readDataPath, writeDataPath } from './data-form-state';
 import { dataButton, dataNode } from './data-form-dom';
 import { focusDataControl, renderDataFields, type DataRenderHost } from './data-form-fields';
@@ -215,8 +216,14 @@ export function renderDataCollection(
         dataButton(
           '删除条目',
           'delete',
-          () => {
-            if (!window.confirm(`删除「${summary.title}」？`)) return;
+          async () => {
+            const shouldDelete = await requestAdminConfirm({
+              title: '删除数据条目？',
+              message: `确定删除「${summary.title}」吗？删除后需要提交修改才会写入仓库。`,
+              confirmLabel: '删除',
+              isDanger: true,
+            });
+            if (!shouldDelete) return;
             const entries = Array.isArray(value) ? [...value] : [];
             entries.splice(index, 1);
             writeDataPath(file.working, collectionPath, entries);
