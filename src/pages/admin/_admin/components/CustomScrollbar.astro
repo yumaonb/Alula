@@ -20,8 +20,8 @@
   .custom-scrollbar-container {
     position: fixed;
     right: 0;
-    top: 0;
-    height: 100vh;
+    top: var(--admin-topbar-h);
+    height: calc(100dvh - var(--admin-topbar-h));
     width: 8px;
     /* 低于抽屉遮罩（130）与连接弹窗（150）：装饰层不参与遮罩的层级竞争，
        否则遮罩淡出期间滑块会浮在上面 */

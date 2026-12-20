@@ -10,7 +10,13 @@ import '../_admin/css/posts-admin.css';
 ---
 
 <AdminLayout title="文章管理">
-  <div class="admin-page" data-admin-page="posts" data-admin-title="文章管理" data-no-dirty>
+  <div
+    class="admin-page"
+    data-admin-page="posts"
+    data-admin-title="文章管理"
+    data-no-dirty
+    aria-busy="true"
+  >
     <div class="admin-gate">
       <Icon is:inline name="mdi:lock-outline" class="admin-gate-icon" />
       <p>
@@ -38,9 +44,7 @@ import '../_admin/css/posts-admin.css';
               data-no-dirty
             />
           </label>
-          <span class="posts-admin-range" id="admin-posts-range" aria-live="polite">
-            加载中…
-          </span>
+          <span class="posts-admin-range" id="admin-posts-range" aria-live="polite"></span>
           <div class="posts-admin-page-actions">
             <a class="btn btn--primary link-plain" href="/admin/posts/edit/">
               <Icon is:inline name="mdi:plus" class="btn-icon" />
@@ -163,6 +167,27 @@ import '../_admin/css/posts-admin.css';
             </tr>
           </thead>
           <tbody id="admin-posts-list">
+            <tr class="posts-admin-skeleton-row" aria-hidden="true">
+              <td class="posts-admin-select-cell">
+                <span class="posts-admin-skeleton-check"></span>
+              </td>
+              <th scope="row" class="posts-admin-title-cell">
+                <span class="admin-skeleton-line posts-admin-skeleton-title"></span>
+                <span class="admin-skeleton-line posts-admin-skeleton-path"></span>
+              </th>
+              <td>
+                <span class="admin-skeleton-line posts-admin-skeleton-category"></span>
+              </td>
+              <td>
+                <span class="admin-skeleton-line posts-admin-skeleton-status"></span>
+              </td>
+              <td class="posts-admin-date-cell">
+                <span class="admin-skeleton-line posts-admin-skeleton-date"></span>
+              </td>
+              <td>
+                <span class="posts-admin-skeleton-action"></span>
+              </td>
+            </tr>
             <tr class="posts-admin-skeleton-row" aria-hidden="true">
               <td class="posts-admin-select-cell">
                 <span class="posts-admin-skeleton-check"></span>

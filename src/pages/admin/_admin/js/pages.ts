@@ -81,6 +81,7 @@ function syncNavActive(): void {
 }
 
 function boot(): void {
+  document.getElementById('swup')?.scrollTo({ top: 0 });
   syncNavActive();
   syncPageTitle();
 

@@ -120,6 +120,8 @@
 
 .posts-admin-range {
   flex: 0 0 auto;
+  min-width: 12ch;
+  min-height: 1.2em;
   white-space: nowrap;
 }
 

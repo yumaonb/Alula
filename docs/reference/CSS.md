@@ -171,6 +171,8 @@
 
 **全局宽度规则**：宽度由 BaseLayout 的主内容行 `.page-main` 统一执行，**页面不声明外层宽度**——桌面端 `.page-main` 两侧各空 `--page-gutter`（56px），不设最大宽度；移动端（≤768px）两侧各空 `--page-gutter-mobile`（16px）。两个令牌在 `variables.css`；导航内层与页脚内层用与 `.page-main` 完全相同的公式（全站唯一的宽度机制），左右边缘与页面内容在任何宽度下对齐（导航内容 logo + 七个链接约 640px，最窄桌面视口 769px 时内容盒 657px，放得下不折行；链接 padding 10px / gap 2px 是为七个链接收窄的）。行内两列：常驻侧栏（宽 `--posts-side-w` 260px）+ `main#swup` 内容列（flex 居中）。内容列 `.page-main > .hero` 带 `align-self: stretch`——行内默认 `align-items: flex-start` 会让列高塌成内容高，拉伸后它纵向填满整行（行本身是 `.page` 列里 `flex: 1`、撑满视口高），首页 `.content-wrapper` 的 `margin: auto 0` 才靠这里的富余高度垂直居中（重构进行级布局时曾丢这条，首页贴顶，见 `TROUBLESHOOTING.md` #41）。侧栏顶偏移 `--posts-side-offset` 由 `posts-shell.ts` 实测「页锚（`data-posts-anchor` 的页头/面包屑条）高度 + `--posts-offset-gap`」写入行内联变量（侧栏 `padding-top` 带 0.4s 过渡，只在锚高变化——标题换行 / 窗口缩放——时平滑补差），CSS 里只留常见首帧的默认值（列表与文章都是 50px = 36px 锚 + 14px 间隙——两界面同值，切页时侧栏零位移；改 `.posts-page` / `.posts-article-main` 的间隙必须同步改这里，否则首帧偏移错 8px）。页面最外层元素要收窄内容列就写 `width: 100%` + `max-width`；**不要只写 `max-width` 不写 `width`**——`main#swup` 是 flex 容器，auto 宽度按内容尺寸收缩，纯中文内容的 max-content 约等于一个字宽，页面会塌成一条窄缝。首页的 `.content-wrapper` 是 `width: 100%` + 居中：桌面端左 360 + 右 340 两栏保持设计宽（不拉伸不压缩），整组在内容区内居中，828px 视口时恰好顶到两侧留白线；手机端与 769~827px 走单栏，单栏填满整盒、顶到留白线（组件级断点，同文章详情 850px 隐藏右侧目录一个先例）。
 
+**后台滚动外壳**：`html`、`body`、`.admin-shell` 与 `.admin-content` 不承担内容纵向滚动；`.admin-main`（`#swup`）是唯一纵向滚动容器，顶栏与桌面侧栏固定。自定义滚动条从顶栏底部开始，拖拽只读写 `.admin-main` 的滚动状态，不操作 `window`。
+
 `body.is-dragging-scrollbar`：自定义滚动条拖拽态，按住滑块期间整页光标固定 `grabbing`（`ui/scrollbar.ts` 增删；`:root` 前缀抬权重压过组件 scoped 的 cursor 规则）。`body .swup-progress-bar`：swup 切页进度条的高度与颜色覆盖（元素本身由 `@swup/progress-plugin` 动态插进 body 顶部，无静态标记，见 `astro.config.ts` 的 `progress: true`）。
 
 > 切页转场见下方「切页转场」节（swup 的 html 类驱动 `#swup` 整块 CSS 动画）。

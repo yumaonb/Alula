@@ -27,7 +27,13 @@ test('分类管理在树与详情区等待数据时显示布局骨架', () => {
     'utf8',
   );
 
+  assert.doesNotMatch(page, /加载中/);
+  assert.doesNotMatch(controller, /加载中/);
   assert.match(page, /class="category-admin-shell admin-needs-conn"[\s\S]*?aria-busy="true"/);
+  assert.match(
+    page,
+    /<ul class="category-admin-tree"[\s\S]*?class="category-admin-loading"[\s\S]*?admin-skeleton-line/,
+  );
   assert.match(page, /category-admin-detail-skeleton/);
   assert.match(page, /category-admin-skeleton-line/);
   assert.match(controller, /function renderTreeSkeleton\(\)/);

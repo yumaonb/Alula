@@ -5,7 +5,9 @@
   const container = document.getElementById('custom-scrollbar');
   const track = document.getElementById('scrollbar-track');
   const thumb = document.getElementById('scrollbar-thumb');
-  if (!container || !track || !thumb) return;
+  const main =
+    document.getElementById('swup') ?? document.querySelector<HTMLElement>('.admin-main');
+  if (!container || !track || !thumb || !main) return;
 
   let isDragging = false;
   let isHoveringEdge = false;
@@ -17,7 +19,7 @@
     getComputedStyle(document.documentElement).getPropertyValue('--page-gutter'),
   );
 
-  const hasScroll = (): boolean => document.documentElement.scrollHeight > window.innerHeight + 2;
+  const hasScroll = (): boolean => main.scrollHeight > main.clientHeight + 2;
 
   const showScrollbar = (): void => {
     container.classList.add('visible');
@@ -31,8 +33,7 @@
   };
 
   // 滑块高度（只在尺寸变化时重算）与位移（每帧更新）分开：
-  // scroll 回调经 rAF 合并到每帧一次，只探测文档高度并写 transform，
-  // 不再每个 scroll 事件都读布局再写样式
+  // scroll 回调经 rAF 合并到每帧一次，只探测主内容区高度并写 transform。
   let cachedScrollHeight = 0;
   let cachedViewportHeight = 0;
   let cachedTrackHeight = 0;
@@ -40,32 +41,39 @@
   let isFrameQueued = false;
 
   const recalcSizes = (): void => {
-    cachedScrollHeight = document.documentElement.scrollHeight;
-    cachedViewportHeight = window.innerHeight;
+    cachedScrollHeight = main.scrollHeight;
+    cachedViewportHeight = main.clientHeight;
     cachedTrackHeight = track.clientHeight;
     // 30px 下限：与 CustomScrollbar.astro 组件 CSS 各一份，同改
-    cachedThumbHeight = Math.max(
-      30,
-      (cachedViewportHeight / cachedScrollHeight) * cachedTrackHeight,
-    );
+    cachedThumbHeight =
+      cachedScrollHeight > 0
+        ? Math.max(30, (cachedViewportHeight / cachedScrollHeight) * cachedTrackHeight)
+        : 30;
     thumb.style.height = `${cachedThumbHeight}px`;
   };
 
   const updateScrollbar = (): void => {
-    const scrollHeight = document.documentElement.scrollHeight;
-    const viewportHeight = window.innerHeight;
+    const scrollHeight = main.scrollHeight;
+    const viewportHeight = main.clientHeight;
+    const trackHeight = track.clientHeight;
     if (scrollHeight <= viewportHeight + 2) {
       container.classList.remove('visible');
       return;
     }
 
-    // 文档高度 / 视口高度变了（如图片、评论加载后页面变高）：先重算滑块高度
-    if (scrollHeight !== cachedScrollHeight || viewportHeight !== cachedViewportHeight) {
+    // 内容高度、内容区高度或轨道高度变了：先重算滑块尺寸。
+    if (
+      scrollHeight !== cachedScrollHeight ||
+      viewportHeight !== cachedViewportHeight ||
+      trackHeight !== cachedTrackHeight
+    ) {
       recalcSizes();
     }
 
     const docHeight = cachedScrollHeight - cachedViewportHeight;
-    const thumbTop = (window.scrollY / docHeight) * (cachedTrackHeight - cachedThumbHeight);
+    const thumbTravel = Math.max(0, cachedTrackHeight - cachedThumbHeight);
+    const scrollTop = Math.min(Math.max(main.scrollTop, 0), docHeight);
+    const thumbTop = docHeight > 0 ? (scrollTop / docHeight) * thumbTravel : 0;
     thumb.style.transform = `translateY(${thumbTop}px)`;
 
     showScrollbar();
@@ -85,7 +93,7 @@
     e.preventDefault();
     isDragging = true;
     startY = e.clientY;
-    startScrollTop = window.scrollY;
+    startScrollTop = main.scrollTop;
     document.body.style.userSelect = 'none';
     document.body.classList.add('is-dragging-scrollbar');
     thumb.classList.add('active');
@@ -104,11 +112,13 @@
       return;
     }
     const deltaY = e.clientY - startY;
-    const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+    const docHeight = main.scrollHeight - main.clientHeight;
     const trackHeight = track.clientHeight;
     const thumbHeight = thumb.clientHeight;
-    const scrollDelta = (deltaY / (trackHeight - thumbHeight)) * docHeight;
-    window.scrollTo(0, startScrollTop + scrollDelta);
+    const thumbTravel = trackHeight - thumbHeight;
+    if (docHeight <= 0 || thumbTravel <= 0) return;
+    const scrollDelta = (deltaY / thumbTravel) * docHeight;
+    main.scrollTo(0, Math.min(Math.max(startScrollTop + scrollDelta, 0), docHeight));
   };
 
   const onMouseUp = (): void => {
@@ -136,9 +146,11 @@
     const rect = track.getBoundingClientRect();
     const clickY = e.clientY - rect.top;
     const trackHeight = track.clientHeight;
-    const docHeight = document.documentElement.scrollHeight - window.innerHeight;
-    const scrollTarget = (clickY / trackHeight) * docHeight;
-    window.scrollTo({ top: scrollTarget, behavior: 'smooth' });
+    const docHeight = main.scrollHeight - main.clientHeight;
+    const thumbTravel = trackHeight - thumb.clientHeight;
+    if (docHeight <= 0 || thumbTravel <= 0) return;
+    const scrollTarget = Math.min(Math.max((clickY / trackHeight) * docHeight, 0), docHeight);
+    main.scrollTo({ top: scrollTarget, behavior: 'smooth' });
   });
 
   thumb.addEventListener('mousedown', onMouseDown);
@@ -147,7 +159,7 @@
   // 在浏览器窗口外松开鼠标时 mouseup 不会派发，靠失焦兜底清理拖拽态
   window.addEventListener('blur', onMouseUp);
 
-  window.addEventListener('scroll', queueScrollbarUpdate, { passive: true });
+  main.addEventListener('scroll', queueScrollbarUpdate, { passive: true });
   window.addEventListener('resize', queueScrollbarUpdate, { passive: true });
 
   document.addEventListener('swup:content:replace', queueScrollbarUpdate);

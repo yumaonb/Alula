@@ -29,6 +29,8 @@ export function initPostsList(): Cleanup {
   const tableBody = list;
   const skeletonTemplate = byId<HTMLTemplateElement>('admin-posts-skeleton');
   const controller = new AbortController();
+  const scrollContainer =
+    document.getElementById('swup') ?? document.querySelector<HTMLElement>('.admin-main');
   const filter = byId<HTMLInputElement>('admin-posts-filter');
   const sort = byId<HTMLSelectElement>('admin-posts-sort');
   const status = byId<HTMLSelectElement>('admin-posts-status');
@@ -53,11 +55,8 @@ export function initPostsList(): Cleanup {
   let loadRevision = 0;
   let isDisposed = false;
   let isLoading = false;
-  let isIndexing = false;
   let hasLoaded = false;
   let hasLoadFailed = false;
-  let loadedCount = 0;
-  let totalCount = 0;
   let failedCount = 0;
   let hasCategoryLoadFailed = false;
   let isBatchStaging = false;
@@ -107,7 +106,7 @@ export function initPostsList(): Cleanup {
   function render(): void {
     if (isDisposed || isLoading) return;
     const result = postsListQuery.select(entries, query);
-    if (!isIndexing) query.page = result.page;
+    query.page = result.page;
     currentRows = result.rows;
     const selectable = new Set(
       result.matched
@@ -119,23 +118,18 @@ export function initPostsList(): Cleanup {
       const summary = `${result.start}-${result.end} / ${result.matched.length} 篇`;
       range.textContent = hasLoadFailed
         ? '加载失败'
-        : isIndexing
-          ? `已读取 ${loadedCount}/${totalCount} 篇 · 当前匹配 ${result.matched.length} 篇（全文搜索建立中）`
-          : failedCount
-            ? `${summary} · ${failedCount} 篇正文读取失败，搜索结果可能不完整`
-            : hasCategoryLoadFailed
-              ? `${summary} · 分类名称读取失败`
-              : summary;
+        : failedCount
+          ? `${summary} · ${failedCount} 篇正文读取失败，搜索结果可能不完整`
+          : hasCategoryLoadFailed
+            ? `${summary} · 分类名称读取失败`
+            : summary;
     }
     const pageNumber = byId<HTMLElement>('admin-posts-page-number');
-    if (pageNumber)
-      pageNumber.textContent = isIndexing
-        ? `${query.page} / 扫描中`
-        : `${result.page} / ${result.pageCount}`;
+    if (pageNumber) pageNumber.textContent = `${result.page} / ${result.pageCount}`;
     const previous = byId<HTMLButtonElement>('admin-posts-previous');
     const next = byId<HTMLButtonElement>('admin-posts-next');
-    if (previous) previous.disabled = isIndexing || result.page <= 1;
-    if (next) next.disabled = isIndexing || result.page >= result.pageCount;
+    if (previous) previous.disabled = result.page <= 1;
+    if (next) next.disabled = result.page >= result.pageCount;
     const hasFilters = Boolean(
       query.query.trim() || query.categories.length || query.tags.length || query.status !== 'all',
     );
@@ -143,6 +137,7 @@ export function initPostsList(): Cleanup {
     if (reset) reset.hidden = !hasFilters;
     const filterButton = byId<HTMLButtonElement>('admin-posts-filter-open');
     filterButton?.classList.toggle('is-active', query.categories.length + query.tags.length > 0);
+    if (filterButton) filterButton.disabled = false;
     const filterCount = byId<HTMLElement>('admin-posts-filter-count');
     if (filterCount)
       filterCount.textContent =
@@ -162,13 +157,11 @@ export function initPostsList(): Cleanup {
         tableBody,
         hasLoadFailed
           ? '文章读取失败，请重试。'
-          : isIndexing
-            ? '正在扫描文章正文，当前结果尚未完整。'
-            : entries.length
-              ? '没有匹配的文章'
-              : '仓库里还没有文章',
+          : entries.length
+            ? '没有匹配的文章'
+            : '仓库里还没有文章',
       );
-    page?.setAttribute('aria-busy', String(isIndexing));
+    page?.setAttribute('aria-busy', 'false');
     syncSelection();
     if (hasLoaded) syncUrl();
   }
@@ -197,10 +190,7 @@ export function initPostsList(): Cleanup {
   }
 
   function openFilters(): void {
-    if (isIndexing) {
-      toast('文章仍在扫描，分类和标签选项尚未完整');
-      return;
-    }
+    if (isLoading) return;
     const paths = new Set(remoteCategories);
     for (const entry of entries)
       for (const path of contentAdmin.categoryPathsOf([entry.category])) paths.add(path);
@@ -269,8 +259,43 @@ export function initPostsList(): Cleanup {
   }
 
   function renderLoadingSkeleton(): void {
+    function appendLine(parent: Element, className: string): void {
+      const line = document.createElement('span');
+      line.className = `admin-skeleton-line ${className}`;
+      parent.append(line);
+    }
+
+    function createSkeletonRow(): HTMLTableRowElement {
+      const row = document.createElement('tr');
+      row.className = 'posts-admin-skeleton-row';
+      row.setAttribute('aria-hidden', 'true');
+      const selectCell = document.createElement('td');
+      selectCell.className = 'posts-admin-select-cell';
+      const check = document.createElement('span');
+      check.className = 'posts-admin-skeleton-check';
+      selectCell.append(check);
+      const titleCell = document.createElement('th');
+      titleCell.scope = 'row';
+      titleCell.className = 'posts-admin-title-cell';
+      appendLine(titleCell, 'posts-admin-skeleton-title');
+      appendLine(titleCell, 'posts-admin-skeleton-path');
+      const categoryCell = document.createElement('td');
+      appendLine(categoryCell, 'posts-admin-skeleton-category');
+      const statusCell = document.createElement('td');
+      appendLine(statusCell, 'posts-admin-skeleton-status');
+      const dateCell = document.createElement('td');
+      dateCell.className = 'posts-admin-date-cell';
+      appendLine(dateCell, 'posts-admin-skeleton-date');
+      const actionCell = document.createElement('td');
+      const action = document.createElement('span');
+      action.className = 'posts-admin-skeleton-action';
+      actionCell.append(action);
+      row.append(selectCell, titleCell, categoryCell, statusCell, dateCell, actionCell);
+      return row;
+    }
+
     if (!skeletonTemplate) {
-      renderPostTableMessage(tableBody, '正在读取文章…');
+      tableBody.replaceChildren(...Array.from({ length: 5 }, createSkeletonRow));
       return;
     }
     tableBody.replaceChildren(
@@ -289,10 +314,7 @@ export function initPostsList(): Cleanup {
       adminStore.state.connected;
     searchDebounce.cancel();
     isLoading = true;
-    isIndexing = false;
     hasLoadFailed = false;
-    loadedCount = 0;
-    totalCount = 0;
     failedCount = 0;
     hasCategoryLoadFailed = false;
     hasLoaded = false;
@@ -304,54 +326,25 @@ export function initPostsList(): Cleanup {
     selectedPaths.clear();
     deleteDialog?.close();
     closeMenus();
-    if (range) range.textContent = '加载中…';
+    if (range) range.textContent = '';
+    const filterButton = byId<HTMLButtonElement>('admin-posts-filter-open');
+    if (filterButton) filterButton.disabled = true;
     page?.setAttribute('aria-busy', 'true');
     renderLoadingSkeleton();
     syncSelection();
     try {
-      await loadPostListData(branch, isCurrent, {
-        onTree(snapshot) {
-          if (!isCurrent()) return;
-          isLoading = false;
-          isIndexing = true;
-          hasLoaded = true;
-          baseEntries = snapshot.entries;
-          remoteCategories = snapshot.categories;
-          remoteNames = new Map();
-          totalCount = snapshot.totalCount;
-          hasCategoryLoadFailed = snapshot.categoryLoadFailed;
-          rebind();
-        },
-        onEntries(batch, progress) {
-          if (!isCurrent()) return;
-          for (const entry of batch) baseEntries.set(entry.path, entry);
-          loadedCount = progress.loadedCount;
-          totalCount = progress.totalCount;
-          failedCount = progress.failedCount;
-          rebind();
-        },
-        onCategories(names, failures, hasFailed) {
-          if (!isCurrent()) return;
-          remoteNames = names;
-          hasCategoryLoadFailed = hasFailed || failures > 0;
-          rebind();
-        },
-        onComplete(progress) {
-          if (!isCurrent()) return;
-          isIndexing = false;
-          loadedCount = progress.loadedCount;
-          totalCount = progress.totalCount;
-          failedCount = progress.failedCount;
-          rebind();
-        },
-      });
-      if (!isCurrent()) return;
+      const snapshot = await loadPostListData(branch, isCurrent);
+      if (!isCurrent() || !snapshot) return;
+      baseEntries = snapshot.entries;
+      remoteCategories = snapshot.categories;
+      remoteNames = snapshot.names;
+      failedCount = snapshot.failedCount;
+      hasCategoryLoadFailed = snapshot.categoryLoadFailed;
+      hasLoaded = true;
     } catch (error) {
       if (!isCurrent()) return;
       baseEntries.clear();
       entries = [];
-      isLoading = false;
-      isIndexing = false;
       hasLoadFailed = true;
       console.error('[admin-posts] 文章列表读取失败', error);
       toast(formatError(error), 'error');
@@ -502,7 +495,10 @@ export function initPostsList(): Cleanup {
   tableBody.addEventListener('toggle', onMenuToggle, { signal: controller.signal, capture: true });
   document.addEventListener('click', onDocumentClick, { signal: controller.signal });
   window.addEventListener('resize', closeMenus, { signal: controller.signal });
-  window.addEventListener('scroll', closeMenus, { signal: controller.signal, capture: true });
+  scrollContainer?.addEventListener('scroll', closeMenus, {
+    signal: controller.signal,
+    passive: true,
+  });
   window.addEventListener('popstate', onPopstate, { signal: controller.signal });
   deleteDialog?.addEventListener(
     'close',

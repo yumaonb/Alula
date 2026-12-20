@@ -7,27 +7,31 @@
  * 元件样式（.card / .btn / .input / 文件列表 / 徽标）在同目录的 elements.css。 */
 
 .admin-body {
-  min-height: 100vh;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
 }
 
-/* 外壳：宽屏是「左栏 + 内容」的横向两列，左栏自己顶满高度、贴死左边缘。
- * --admin-topbar-h 让顶栏和侧栏顶部那格用同一个高度，两者底边才齐平。 */
+/* 外壳：宽屏是「左栏 + 内容」的横向两列，外壳本身不滚动，
+ * 顶栏与侧栏固定，只有右侧的 .admin-main 承担页面纵向滚动。 */
 .admin-shell {
-  --admin-topbar-h: 62px;
   position: relative;
   display: flex;
   align-items: stretch;
-  min-height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
 }
 
-/* 顶栏与正文这一列：右边距留给内容，左侧不留（侧栏紧贴） */
+/* 顶栏与正文这一列：顶栏常驻，正文区自己成为唯一滚动容器。 */
 .admin-content {
   display: flex;
   flex-direction: column;
   flex: 1;
   min-width: 0;
-  padding: 0 24px 32px;
-  gap: 20px;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
 }
 
 /* ---- 页面主体 ----
@@ -43,17 +47,16 @@
  * 白底 + 1px 底边：把内容列「顶住」的那条横线。 */
 
 .admin-topbar {
-  position: sticky;
-  top: 0;
+  position: relative;
   z-index: 60;
   display: flex;
   align-items: center;
+  flex-shrink: 0;
   gap: 16px;
   /* height 而不是 min-height：侧栏顶格的 1px 下边框是算在 62px 里的（border-box），
    * 顶栏若用 min-height 就会按内容再撑高一点点，两条线便对不齐。
    * 顶栏自己的 1px 底边同样算在 62px 里。 */
   height: var(--admin-topbar-h);
-  margin: 0 -24px;
   padding: 12px 24px;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
@@ -381,21 +384,21 @@
 
 /* ---- 工作区 ---- */
 
-/* 桌面端侧栏：外壳的左侧一列，视口高、贴顶固定、贴死左边缘不留白。
+/* 桌面端侧栏：外壳的左侧一列，顶满外壳高度、贴死左边缘不留白。
  * 白底，右侧一条 1px 分隔线（inset -1px 0 0 画在侧栏自己的右内沿），
  * 顶边与顶栏底线对齐。
- * sticky + 视口高：正文再长，侧栏（含标题格）都不跟随页面滚动，
+ * 外壳不滚动：正文再长，侧栏（含标题格）都不跟随页面滚动，
  * 放不下的高度只在菜单列表里滚（见 .admin-nav-list），滚轮也只作用于鼠标所在的侧栏。 */
 .admin-nav {
-  position: sticky;
-  top: 0;
+  position: relative;
   z-index: 140;
   display: flex;
   flex-direction: column;
   gap: 0;
   width: 200px;
   flex-shrink: 0;
-  height: 100vh;
+  height: 100%;
+  min-height: 0;
   /* 顶部不留内边距：顶部那格要从 0 开始，才能和顶栏同高、底边齐平 */
   padding: 0 0 14px;
   background: var(--surface);
@@ -748,6 +751,17 @@
 .admin-main {
   flex: 1;
   min-width: 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 20px 24px 32px;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.admin-main::-webkit-scrollbar {
+  display: none;
 }
 
 /* 卡片与卡头是公共元件 .card / .card-head（见同目录 elements.css），
@@ -1552,16 +1566,12 @@
 }
 
 @media (max-width: 768px) {
-  /* 内边距统一由 .admin-content 承担（和桌面端一致）。
-   * 这里不能再给 .admin-shell 加 padding，否则顶栏的 margin 负值只抵消掉
-   * .admin-content 的那份，外壳这份会把顶栏白底从两侧顶进来、撑不满。 */
-  .admin-content {
-    padding: 0 14px 24px;
+  .admin-topbar {
+    padding: 10px 14px;
   }
 
-  .admin-topbar {
-    margin: 0 -14px;
-    padding: 10px 14px;
+  .admin-main {
+    padding: 20px 14px 24px;
   }
 
   /* 手机端才需要汉堡：宽屏由上面那条规则隐藏，这里必须显式放出来 */

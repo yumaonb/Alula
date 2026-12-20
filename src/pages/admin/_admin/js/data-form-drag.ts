@@ -1,11 +1,27 @@
-// data-form-drag.ts — 数据集合行的指针拖拽排序与滞回防抖
+// data-form-drag.ts — 数据集合行的指针拖拽排序、滞回与边缘自动滚动
 // 用法：由 ./data-form-collections.ts 引入 bindSortableRows
 
 import type { AnimationPlaybackControls } from 'motion';
 import { readTranslate } from './dom.ts';
 import { animateLazy } from './motion.ts';
 
-const SORT_HYSTERESIS = 6;
+const SORT_HYSTERESIS = 12;
+const SORT_HYSTERESIS_RATIO = 0.18;
+const SORT_HYSTERESIS_MIN = 12;
+const SORT_HYSTERESIS_MAX = 24;
+
+const AUTO_SCROLL_EDGE_INSET = 12;
+const AUTO_SCROLL_BAND_RATIO = 0.16;
+const AUTO_SCROLL_BAND_MIN = 72;
+const AUTO_SCROLL_BAND_MAX = 120;
+const AUTO_SCROLL_HYSTERESIS = 14;
+const AUTO_SCROLL_MIN_SPEED = 180;
+const AUTO_SCROLL_MAX_SPEED = 720;
+const AUTO_SCROLL_FIRST_FRAME = 1 / 60;
+const AUTO_SCROLL_MAX_FRAME = 0.04;
+const DRAG_INTENT_DISTANCE = 8;
+const AUTO_SCROLL_DELAY_MS = 320;
+const SCROLL_BOUNDARY_EPSILON = 1;
 
 const SORT_DURATION = 0.18;
 const SORT_EASE: [number, number, number, number] = [0.2, 0.8, 0.2, 1];
@@ -15,6 +31,13 @@ interface RowMetrics {
   top: number;
   bottom: number;
   height: number;
+}
+
+type AutoScrollDirection = -1 | 0 | 1;
+
+interface AutoScrollResolution {
+  direction: AutoScrollDirection;
+  speed: number;
 }
 
 type SortCommit = (fromIndex: number, targetIndex: number) => void;
@@ -27,6 +50,89 @@ function clampIndex(index: number, length: number): number {
   return Math.min(Math.max(Math.trunc(index), 0), length - 1);
 }
 
+export function resolveAutoScroll(
+  clientY: number,
+  viewportHeight: number,
+  currentDirection: AutoScrollDirection = 0,
+  topInset = 0,
+  bottomInset = 0,
+  scrollTop = Number.NaN,
+  maxScrollTop = Number.NaN,
+): AutoScrollResolution {
+  const safeViewportHeight = Number.isFinite(viewportHeight) ? Math.max(0, viewportHeight) : 0;
+  const safeTopInset = Number.isFinite(topInset) ? Math.max(0, topInset) : 0;
+  const safeBottomInset = Number.isFinite(bottomInset) ? Math.max(0, bottomInset) : 0;
+  const hasScrollBounds = Number.isFinite(scrollTop) && Number.isFinite(maxScrollTop);
+  const safeScrollTop = Number.isFinite(scrollTop) ? Math.max(0, scrollTop) : 0;
+  const safeMaxScrollTop = Number.isFinite(maxScrollTop)
+    ? Math.max(0, maxScrollTop)
+    : Number.POSITIVE_INFINITY;
+  const usableHeight = safeViewportHeight - safeTopInset - safeBottomInset;
+  if (!Number.isFinite(clientY) || usableHeight <= 0) return { direction: 0, speed: 0 };
+
+  const band = Math.min(
+    Math.max(usableHeight * AUTO_SCROLL_BAND_RATIO, AUTO_SCROLL_BAND_MIN),
+    AUTO_SCROLL_BAND_MAX,
+    usableHeight / 3,
+  );
+  const topLimit = safeTopInset + band;
+  const bottomLimit = safeViewportHeight - safeBottomInset - band;
+  let direction = currentDirection;
+
+  if (direction === -1 && clientY > topLimit + AUTO_SCROLL_HYSTERESIS) direction = 0;
+  else if (direction === 1 && clientY < bottomLimit - AUTO_SCROLL_HYSTERESIS) direction = 0;
+  if (direction === 0) {
+    if (clientY <= topLimit) direction = -1;
+    else if (clientY >= bottomLimit) direction = 1;
+  }
+  if (
+    hasScrollBounds &&
+    ((direction === -1 && safeScrollTop <= SCROLL_BOUNDARY_EPSILON) ||
+      (direction === 1 && safeScrollTop >= safeMaxScrollTop - SCROLL_BOUNDARY_EPSILON))
+  ) {
+    return { direction: 0, speed: 0 };
+  }
+  if (direction === 0) return { direction: 0, speed: 0 };
+
+  const depth = direction === -1 ? (topLimit - clientY) / band : (clientY - bottomLimit) / band;
+  const speedRatio = Math.min(Math.max(depth, 0), 1);
+  return {
+    direction,
+    speed: AUTO_SCROLL_MIN_SPEED + speedRatio * (AUTO_SCROLL_MAX_SPEED - AUTO_SCROLL_MIN_SPEED),
+  };
+}
+
+export function resolveDragRestoreOffset(
+  draggedTop: number,
+  sourceContentTop: number,
+  viewportTop: number,
+  scrollTop: number,
+): number {
+  return draggedTop - (viewportTop + sourceContentTop - scrollTop);
+}
+
+function sortTargetHysteresis(dragHeight: number): number {
+  return Math.min(
+    Math.max(dragHeight * SORT_HYSTERESIS_RATIO, SORT_HYSTERESIS_MIN),
+    SORT_HYSTERESIS_MAX,
+  );
+}
+
+function findScrollableAncestor(row: HTMLElement): HTMLElement | null {
+  let current = row.parentElement;
+  while (current) {
+    const { overflowY } = getComputedStyle(current);
+    if (
+      (overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'overlay') &&
+      current.scrollHeight > current.clientHeight + 2
+    ) {
+      return current;
+    }
+    current = current.parentElement;
+  }
+  return null;
+}
+
 export function resolveSortTarget(
   centers: readonly number[],
   pointerCenter: number,
@@ -35,11 +141,18 @@ export function resolveSortTarget(
 ): number {
   if (centers.length === 0) return 0;
   const current = clampIndex(currentTarget, centers.length);
+  let minimumGap = Number.POSITIVE_INFINITY;
+  for (let index = 1; index < centers.length; index++) {
+    minimumGap = Math.min(minimumGap, Math.abs(centers[index] - centers[index - 1]));
+  }
+  const safeHysteresis = Number.isFinite(hysteresis)
+    ? Math.max(0, Math.min(hysteresis, minimumGap - 1))
+    : 0;
   let target = current;
   let bestDistance = Math.abs(pointerCenter - centers[current]);
   for (let index = 0; index < centers.length; index++) {
     const distance = Math.abs(pointerCenter - centers[index]);
-    if (distance + hysteresis * 2 < bestDistance) {
+    if (distance + safeHysteresis < bestDistance) {
       target = index;
       bestDistance = distance;
     }
@@ -105,36 +218,44 @@ export function bindSortableRows(
     handle.focus({ preventScroll: true });
     cancelActiveDrag?.();
 
-    const scrollY = window.scrollY;
+    const scrollContainer = findScrollableAncestor(rows[index]);
+    const initialContainerRect = scrollContainer?.getBoundingClientRect();
+    const initialViewportTop = initialContainerRect?.top ?? 0;
+    const startScrollTop = scrollContainer?.scrollTop ?? 0;
     const metrics: RowMetrics[] = rows.map((element) => {
       const rect = element.getBoundingClientRect();
       return {
         element,
-        top: rect.top + scrollY,
-        bottom: rect.bottom + scrollY,
+        top: rect.top - initialViewportTop + startScrollTop,
+        bottom: rect.bottom - initialViewportTop + startScrollTop,
         height: rect.height,
       };
     });
     const source = metrics[index];
     const sourceRect = rows[index].getBoundingClientRect();
     const pointerId = event.pointerId;
-    const startPointerDocumentY = event.clientY + scrollY;
+    const startClientX = event.clientX;
+    const startClientY = event.clientY;
     const grabOffset = event.clientY - sourceRect.top;
     const dragHeight = source.height;
+    const dragHysteresis = sortTargetHysteresis(dragHeight);
     const centers = targetCenters(metrics, index, dragHeight);
     const controls = new Map<HTMLElement, AnimationPlaybackControls>();
     const rowTargets = new Map<HTMLElement, number>(rows.map((row) => [row, 0]));
     const container = rows[index].parentElement;
     let targetIndex = index;
-    let lastClientY = event.clientY;
+    let lastClientX = startClientX;
+    let lastClientY = startClientY;
     let frameId: number | null = null;
+    let previousFrameTime: number | null = null;
+    let autoScrollDirection: AutoScrollDirection = 0;
+    let autoScrollHeatStartedAt: number | null = null;
+    let hasDragIntent = false;
+    let placeholder: HTMLDivElement | null = null;
+    const initialSourceStyle = rows[index].getAttribute('style');
     let pointerActive = true;
     let closed = false;
 
-    document.body.classList.add('is-dragging-data');
-    container?.classList.add('is-sorting');
-    rows[index].classList.add('is-dragging');
-    handle.classList.add('is-dragging');
     try {
       handle.setPointerCapture(pointerId);
     } catch {
@@ -146,19 +267,52 @@ export function bindSortableRows(
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('pointercancel', onPointerCancel);
-      window.removeEventListener('scroll', onScroll);
+      scrollContainer?.removeEventListener('scroll', onScroll);
       window.removeEventListener('blur', onWindowBlur);
       document.removeEventListener('keydown', onDocumentKeydown);
       if (frameId !== null) {
         cancelAnimationFrame(frameId);
         frameId = null;
       }
+      previousFrameTime = null;
+      autoScrollDirection = 0;
+      autoScrollHeatStartedAt = null;
+    }
+
+    function pinDraggedRow(): void {
+      if (placeholder) return;
+      placeholder = document.createElement('div');
+      placeholder.setAttribute('aria-hidden', 'true');
+      placeholder.style.width = `${sourceRect.width}px`;
+      placeholder.style.height = `${dragHeight}px`;
+      placeholder.style.flex = `0 0 ${dragHeight}px`;
+      rows[index].before(placeholder);
+      rows[index].style.position = 'fixed';
+      rows[index].style.top = `${sourceRect.top}px`;
+      rows[index].style.left = `${sourceRect.left}px`;
+      rows[index].style.width = `${sourceRect.width}px`;
+      rows[index].style.height = `${dragHeight}px`;
+      rows[index].style.margin = '0';
+      rows[index].style.zIndex = '1000';
+      rows[index].style.transform = 'none';
+    }
+
+    function restoreDraggedRow(offset = 0): void {
+      if (!placeholder) return;
+      placeholder.remove();
+      placeholder = null;
+      if (initialSourceStyle === null) rows[index].removeAttribute('style');
+      else rows[index].setAttribute('style', initialSourceStyle);
+      if (offset !== 0) rows[index].style.transform = `translate3d(0, ${offset}px, 0)`;
     }
 
     function removeVisualState(): void {
       for (const control of controls.values()) control.cancel();
       controls.clear();
-      for (const row of rows) row.style.removeProperty('transform');
+      restoreDraggedRow();
+      for (const row of rows) {
+        if (row !== rows[index]) row.style.removeProperty('transform');
+      }
       container?.classList.remove('is-sorting');
       rows[index].classList.remove('is-dragging');
       handle.classList.remove('is-dragging');
@@ -204,25 +358,108 @@ export function bindSortableRows(
     }
 
     function applyPointer(): void {
-      if (closed || !pointerActive) return;
-      const pointerDocumentY = lastClientY + window.scrollY;
-      const offset = pointerDocumentY - startPointerDocumentY;
-      rows[index].style.transform = `translate3d(0, ${offset}px, 0)`;
-      const pointerCenter = pointerDocumentY - grabOffset + dragHeight / 2;
-      applyTarget(resolveSortTarget(centers, pointerCenter, targetIndex));
+      if (closed || !pointerActive || !hasDragIntent) return;
+      const viewportTop = scrollContainer?.getBoundingClientRect().top ?? 0;
+      const scrollTop = scrollContainer?.scrollTop ?? 0;
+      const pointerContentY = lastClientY - viewportTop + scrollTop;
+      rows[index].style.top = `${lastClientY - grabOffset}px`;
+      const pointerCenter = pointerContentY - grabOffset + dragHeight / 2;
+      applyTarget(resolveSortTarget(centers, pointerCenter, targetIndex, dragHysteresis));
+    }
+
+    function resolveFrameAutoScroll(): AutoScrollResolution {
+      if (!scrollContainer) return { direction: 0, speed: 0 };
+      const viewportTop = scrollContainer.getBoundingClientRect().top;
+      return resolveAutoScroll(
+        lastClientY - viewportTop,
+        scrollContainer.clientHeight,
+        autoScrollDirection,
+        AUTO_SCROLL_EDGE_INSET,
+        AUTO_SCROLL_EDGE_INSET,
+        scrollContainer.scrollTop,
+        scrollContainer.scrollHeight - scrollContainer.clientHeight,
+      );
+    }
+
+    function onAnimationFrame(frameTime: number): void {
+      frameId = null;
+      if (closed || !pointerActive || !hasDragIntent) return;
+      const previousDirection = autoScrollDirection;
+      const scroll = resolveFrameAutoScroll();
+      autoScrollDirection = scroll.direction;
+      if (scroll.direction === 0) {
+        previousFrameTime = null;
+        autoScrollHeatStartedAt = null;
+        applyPointer();
+        return;
+      }
+      if (previousDirection !== scroll.direction) {
+        autoScrollHeatStartedAt = null;
+        previousFrameTime = null;
+      }
+      if (autoScrollHeatStartedAt === null) autoScrollHeatStartedAt = frameTime;
+      if (frameTime - autoScrollHeatStartedAt < AUTO_SCROLL_DELAY_MS) {
+        previousFrameTime = frameTime;
+        applyPointer();
+        schedulePointerUpdate();
+        return;
+      }
+      if (!scrollContainer) return;
+      const elapsed =
+        previousFrameTime === null
+          ? AUTO_SCROLL_FIRST_FRAME
+          : Math.min(Math.max((frameTime - previousFrameTime) / 1000, 0), AUTO_SCROLL_MAX_FRAME);
+      previousFrameTime = frameTime;
+      const previousScrollTop = scrollContainer.scrollTop;
+      const maxScrollTop = Math.max(0, scrollContainer.scrollHeight - scrollContainer.clientHeight);
+      const nextScrollTop = Math.min(
+        Math.max(previousScrollTop + scroll.direction * scroll.speed * elapsed, 0),
+        maxScrollTop,
+      );
+      scrollContainer.scrollTop = nextScrollTop;
+      const hasScrolled = Math.abs(scrollContainer.scrollTop - previousScrollTop) > 0.01;
+      applyPointer();
+      if (hasScrolled) {
+        schedulePointerUpdate();
+        return;
+      }
+      autoScrollDirection = 0;
+      autoScrollHeatStartedAt = null;
+      previousFrameTime = null;
     }
 
     function schedulePointerUpdate(): void {
-      if (closed || !pointerActive || frameId !== null) return;
-      frameId = requestAnimationFrame(() => {
-        frameId = null;
-        applyPointer();
+      if (closed || !pointerActive || !hasDragIntent || frameId !== null) return;
+      frameId = requestAnimationFrame((frameTime) => {
+        onAnimationFrame(frameTime);
       });
+    }
+
+    function beginDragIntent(): void {
+      if (closed || !pointerActive || hasDragIntent) return;
+      hasDragIntent = true;
+      document.body.classList.add('is-dragging-data');
+      container?.classList.add('is-sorting');
+      rows[index].classList.add('is-dragging');
+      handle.classList.add('is-dragging');
+      pinDraggedRow();
+      scrollContainer?.addEventListener('scroll', onScroll, { passive: true });
+      applyPointer();
+      schedulePointerUpdate();
     }
 
     function settle(shouldCommit: boolean): void {
       if (!pointerActive) return;
       stopPointerListeners();
+      const viewportTop = scrollContainer?.getBoundingClientRect().top ?? 0;
+      const scrollTop = scrollContainer?.scrollTop ?? 0;
+      const startOffset = resolveDragRestoreOffset(
+        lastClientY - grabOffset,
+        source.top,
+        viewportTop,
+        scrollTop,
+      );
+      restoreDraggedRow(startOffset);
       if (shouldCommit && targetIndex !== index) {
         const finalOffset = draggedFinalOffset(metrics, index, targetIndex, dragHeight);
         animateRow(rows[index], finalOffset);
@@ -246,26 +483,50 @@ export function bindSortableRows(
       });
     }
 
+    function cancelDrag(): void {
+      if (!pointerActive) return;
+      if (!hasDragIntent) {
+        closeDrag();
+        return;
+      }
+      settle(false);
+    }
+
     function onPointerMove(moveEvent: PointerEvent): void {
       if (moveEvent.pointerId !== pointerId || !pointerActive) return;
+      lastClientX = moveEvent.clientX;
       lastClientY = moveEvent.clientY;
+      if (!hasDragIntent) {
+        const distance = Math.hypot(lastClientX - startClientX, lastClientY - startClientY);
+        if (distance < DRAG_INTENT_DISTANCE) return;
+        beginDragIntent();
+        return;
+      }
       schedulePointerUpdate();
     }
 
     function onPointerUp(upEvent: PointerEvent): void {
       if (upEvent.pointerId !== pointerId || !pointerActive) return;
+      lastClientX = upEvent.clientX;
       lastClientY = upEvent.clientY;
+      if (!hasDragIntent) {
+        closeDrag();
+        return;
+      }
       if (frameId !== null) {
         cancelAnimationFrame(frameId);
         frameId = null;
       }
+      previousFrameTime = null;
+      autoScrollDirection = 0;
+      autoScrollHeatStartedAt = null;
       applyPointer();
       settle(true);
     }
 
     function onPointerCancel(cancelEvent: PointerEvent): void {
       if (cancelEvent.pointerId !== pointerId || !pointerActive) return;
-      settle(false);
+      cancelDrag();
     }
 
     function onScroll(): void {
@@ -273,19 +534,18 @@ export function bindSortableRows(
     }
 
     function onWindowBlur(): void {
-      settle(false);
+      cancelDrag();
     }
 
     function onDocumentKeydown(keyEvent: KeyboardEvent): void {
       if (keyEvent.key !== 'Escape' || !pointerActive) return;
       keyEvent.preventDefault();
-      settle(false);
+      cancelDrag();
     }
 
     function onLostPointerCapture(lostEvent: Event): void {
       if (!(lostEvent instanceof PointerEvent) || lostEvent.pointerId !== pointerId) return;
-      if (!pointerActive) return;
-      settle(false);
+      cancelDrag();
     }
 
     cancelActiveDrag = abortImmediate;
@@ -294,7 +554,6 @@ export function bindSortableRows(
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
     window.addEventListener('pointercancel', onPointerCancel);
-    window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('blur', onWindowBlur);
     document.addEventListener('keydown', onDocumentKeydown);
   }

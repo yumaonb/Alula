@@ -3,6 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import { createPagefindLoader } from '../../src/features/posts/lib/pagefind-loader.ts';
 
@@ -89,4 +90,18 @@ test('加载失败会回收 Blob URL，后续调用可以重新尝试', async ()
     'blob:pagefind-3',
     'blob:pagefind-4',
   ]);
+});
+
+test('文章搜索等待结果时使用与结果项匹配的骨架，不显示加载文字', () => {
+  const component = readFileSync(
+    new URL('../../src/features/posts/components/PostSearch.svelte', import.meta.url),
+    'utf8',
+  );
+
+  assert.doesNotMatch(component, /搜索中/);
+  assert.match(component, /role="listbox"[\s\S]*?aria-busy=\{isLoading\}/);
+  assert.match(
+    component,
+    /\{#if isLoading\}[\s\S]*?class="psd-loading" aria-hidden="true"[\s\S]*?#each Array\(3\)[\s\S]*?class="skeleton psd-skeleton-title"[\s\S]*?class="skeleton psd-skeleton-line"/,
+  );
 });

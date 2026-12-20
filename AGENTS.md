@@ -124,6 +124,7 @@ pnpm test      # 只跑两类检测（quality + behavior），不看格式与类
 - 设计令牌（颜色、圆角、模糊、时长）按归属定义：全站在 `src/assets/css/variables.css`，共享 Markdown 高亮在 `src/assets/css/shared/variables.css`，文章专属在 `src/features/posts/styles/variables.css`；后台令牌全部在 `src/pages/admin/_admin/css/variables.css`（蓝白商业风独立一套，与前台零共用零拷贝）；组件不硬编码。
 - 圆角分两档，按元件角色判定：小标签 / chip 用 `--radius-sm`，卡片与按钮用 `--radius`（细则见 `docs/reference/CSS.md`「令牌」节）。
 - 是否立令牌以语义为准，不以「重复次数」为判据：值承载稳定设计含义、会在多处持续复用时才立（由设计者定夺），单纯重复不强制。
+- 全站表示“内容正在加载”的占位反馈统一使用与最终布局匹配的骨架屏，禁止用“加载中 / 正在读取 / 扫描中”等文字代替；按钮提交态、错误态、空态、操作结果及不可见无障碍状态说明等不适合使用骨架屏的特殊情况除外。
 - 不用 `!important`；要覆盖就调选择器权重或换类名。
 - 前台磨砂一律挂 `.glass`（`utilities.css` 全站唯一定义），组件不自己写 `backdrop-filter`；后台无磨砂语言，底色全部平铺。
 - 前台确需 `backdrop-filter` 时必须与 `-webkit-` 前缀成对写；不要打开 `astro.config.ts` 里 `compress` 的 CSS 压缩。

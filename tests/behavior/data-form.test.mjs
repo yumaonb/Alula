@@ -17,7 +17,11 @@ import {
   serializeDataFile,
   writeDataPath,
 } from '../../src/pages/admin/_admin/js/data-form-state.ts';
-import { resolveSortTarget } from '../../src/pages/admin/_admin/js/data-form-drag.ts';
+import {
+  resolveAutoScroll,
+  resolveDragRestoreOffset,
+  resolveSortTarget,
+} from '../../src/pages/admin/_admin/js/data-form-drag.ts';
 import { extractExport } from '../../src/pages/admin/_admin/js/ts-literal.ts';
 
 async function readRepositoryFile(path) {
@@ -167,6 +171,182 @@ test('拖拽目标只有跨过中心并超过滞回带后才切换，避免临�
   assert.equal(resolveSortTarget(centers, 13, 1), 0);
   assert.equal(resolveSortTarget(centers, 65, 1), 1);
   assert.equal(resolveSortTarget(centers, 67, 1), 2);
+});
+
+test('拖拽释放保留当前视觉位置，不先跳回列表原位再播放落位动画', () => {
+  assert.equal(resolveDragRestoreOffset(330, 120, 80, 0), 130);
+  assert.equal(resolveDragRestoreOffset(500, 200, 20, 140), 420);
+});
+
+test('展开的大行跨过相邻普通行时仍可连续切换目标，反向拖动保留滞回', () => {
+  const centers = [0, 44, 88, 132];
+  let target = 0;
+
+  for (const pointerCenter of [35, 44, 79, 88, 123, 132]) {
+    target = resolveSortTarget(centers, pointerCenter, target, 24);
+  }
+  assert.equal(target, 3);
+  assert.equal(resolveSortTarget(centers, 10, 1, 24), 1);
+  assert.equal(resolveSortTarget(centers, 9, 1, 24), 0);
+  assert.equal(resolveSortTarget([0, 20], 20, 0, 24), 1);
+});
+
+test('拖拽自动滚动在视口上下边缘持续加速，并在滞回带内保持方向', () => {
+  const topInset = 74;
+  const bottomInset = 12;
+  const top = resolveAutoScroll(110, 900, 0, topInset, bottomInset);
+  const bottom = resolveAutoScroll(852, 900, 0, topInset, bottomInset);
+
+  assert.equal(top.direction, -1);
+  assert.equal(bottom.direction, 1);
+  assert.equal(top.speed, bottom.speed);
+  assert.ok(top.speed > 180 && top.speed < 720);
+  assert.ok(
+    resolveAutoScroll(60, 900, 0, topInset, bottomInset).speed >
+      resolveAutoScroll(150, 900, 0, topInset, bottomInset).speed,
+  );
+  assert.deepEqual(resolveAutoScroll(400, 900, 0, topInset, bottomInset), {
+    direction: 0,
+    speed: 0,
+  });
+  assert.equal(resolveAutoScroll(-20, 900, 0, topInset, bottomInset).direction, -1);
+  assert.equal(resolveAutoScroll(960, 900, 0, topInset, bottomInset).direction, 1);
+  assert.equal(resolveAutoScroll(20, 900, 0, topInset, bottomInset).speed, 720);
+
+  assert.equal(resolveAutoScroll(205, 900, -1, topInset, bottomInset).direction, -1);
+  assert.equal(resolveAutoScroll(209, 900, -1, topInset, bottomInset).direction, 0);
+  assert.equal(resolveAutoScroll(757, 900, 1, topInset, bottomInset).direction, 1);
+  assert.equal(resolveAutoScroll(753, 900, 1, topInset, bottomInset).direction, 0);
+  assert.equal(resolveAutoScroll(850, 900, -1, topInset, bottomInset).direction, 1);
+});
+
+test('拖拽自动滚动到达滚动边界后立即停止，不再推动列表', () => {
+  const topInset = 74;
+  const bottomInset = 12;
+
+  assert.deepEqual(resolveAutoScroll(20, 900, 0, topInset, bottomInset, 0, 2400), {
+    direction: 0,
+    speed: 0,
+  });
+  assert.deepEqual(resolveAutoScroll(880, 900, 0, topInset, bottomInset, 2400, 2400), {
+    direction: 0,
+    speed: 0,
+  });
+  assert.equal(resolveAutoScroll(880, 900, 0, topInset, bottomInset, 2398, 2400).direction, 1);
+});
+
+test('拖拽排序滚动最近可滚动祖先，并受意图门槛、热区延迟与单一 rAF 约束', async () => {
+  const drag = await readRepositoryFile('src/pages/admin/_admin/js/data-form-drag.ts');
+  const intentThreshold = drag.match(
+    /\b(?:const|let)\s+([A-Za-z_$][\w$]*)\s*(?::\s*number)?\s*=\s*8(?:\.0+)?\s*;/,
+  )?.[1];
+  const edgeDelay = drag.match(
+    /\b(?:const|let)\s+([A-Za-z_$][\w$]*)\s*(?::\s*number)?\s*=\s*320(?:\.0+)?\s*;/,
+  )?.[1];
+  const scrollListener = drag.match(
+    /\.addEventListener\(\s*['"]scroll['"]\s*,\s*([A-Za-z_$][\w$]*)/,
+  )?.[1];
+  const rafVariable = [
+    ...drag.matchAll(
+      /\b(?:let|const)\s+([A-Za-z_$][\w$]*)\s*(?::\s*number\s*\|\s*null)?\s*=\s*null\s*;/g,
+    ),
+  ]
+    .map((match) => match[1])
+    .find((name) =>
+      new RegExp(`\\b${name}\\s*=\\s*(?:window\\.)?requestAnimationFrame\\s*\\(`).test(drag),
+    );
+
+  assert.match(drag, /resolveSortTarget\(centers, pointerCenter, targetIndex, dragHysteresis\)/);
+  assert.match(drag, /function pinDraggedRow\(\)/);
+  assert.match(drag, /rows\[index\]\.style\.position = 'fixed'/);
+  assert.match(drag, /function restoreDraggedRow\(offset = 0\)/);
+  assert.match(drag, /resolveDragRestoreOffset\(/);
+  const settleStart = drag.indexOf('function settle(');
+  const restoreOffsetIndex = drag.indexOf(
+    'const startOffset = resolveDragRestoreOffset(',
+    settleStart,
+  );
+  const restoreUseIndex = drag.indexOf('restoreDraggedRow(startOffset)', restoreOffsetIndex);
+  assert.ok(restoreOffsetIndex > settleStart && restoreUseIndex > restoreOffsetIndex);
+  assert.doesNotMatch(drag, /isAtSortBoundary/);
+  assert.match(drag, /scrollHeight - scrollContainer\.clientHeight/);
+  assert.match(drag, /Math\.min\([\s\S]*maxScrollTop/);
+  assert.ok(intentThreshold, '缺少 8px 拖动意图门槛常量');
+  assert.ok(edgeDelay, '缺少 320ms 边缘与目标位置保持延迟常量');
+  assert.ok(scrollListener, '应监听最近可滚动祖先的 scroll 事件');
+  assert.ok(rafVariable, '缺少可清理的 rAF 状态');
+
+  const intentDeclarationEnd = drag.indexOf(intentThreshold) + intentThreshold.length;
+  const intentUseIndex = drag.indexOf(intentThreshold, intentDeclarationEnd);
+  const edgeDelayDeclarationEnd = drag.indexOf(edgeDelay) + edgeDelay.length;
+  const edgeDelayUseIndex = drag.indexOf(edgeDelay, edgeDelayDeclarationEnd);
+  assert.ok(intentUseIndex >= 0, '8px 门槛应实际参与拖动判断');
+  assert.ok(edgeDelayUseIndex >= 0, '320ms 延迟应实际参与自动滚动判断');
+  assert.match(
+    drag.slice(Math.max(0, intentUseIndex - 120), intentUseIndex + 180),
+    /(?:Math\.(?:abs|hypot)|client[XY]|pointer|distance|offset|[<>]=?)/i,
+  );
+  assert.match(
+    drag.slice(Math.max(0, edgeDelayUseIndex - 160), edgeDelayUseIndex + 220),
+    /(?:setTimeout|frameTime|elapsed|timestamp|time|now|[<>]=?|\+|-)/i,
+  );
+
+  const overflowIndex = drag.indexOf('overflowY');
+  assert.ok(overflowIndex >= 0, '应检查祖先的 overflowY');
+  const ancestorContext = drag.slice(Math.max(0, overflowIndex - 500), overflowIndex + 800);
+  assert.match(ancestorContext, /getComputedStyle\(/);
+  assert.match(ancestorContext, /(?:while|for)\s*\(/);
+  assert.match(ancestorContext, /\.parentElement\b/);
+  assert.match(ancestorContext, /['"](?:auto|scroll)['"]/);
+  assert.match(drag, /\.getBoundingClientRect\(\)/);
+  assert.match(drag, /\.scrollTop\b/);
+  assert.match(drag, /\.scrollHeight\b/);
+  assert.match(drag, /\.clientHeight\b/);
+  assert.match(
+    drag,
+    new RegExp(`\\.removeEventListener\\(\\s*['"]scroll['"]\\s*,\\s*${scrollListener}\\b`),
+  );
+  assert.doesNotMatch(drag, /\b(?:window|globalThis)\s*\.\s*(?:scrollBy|scrollY|scrollTo)\b/);
+  assert.doesNotMatch(
+    drag,
+    /\bdocument\s*\.\s*(?:body|documentElement|scrollingElement)\s*\.\s*(?:scrollHeight|scrollTop|clientHeight)\b/,
+  );
+  assert.doesNotMatch(drag, /\bwindow\s*\.\s*addEventListener\(\s*['"]scroll['"]/);
+  assert.doesNotMatch(drag, /\bdocument\s*\.\s*addEventListener\(\s*['"]scroll['"]/);
+  assert.doesNotMatch(drag, /behavior\s*:\s*['"]smooth['"]/);
+  const hasRafGuard =
+    new RegExp(`\\bif\\s*\\([^)]*\\b${rafVariable}\\s*!==\\s*null\\b[^)]*\\)\\s*return\\s*;`).test(
+      drag,
+    ) ||
+    new RegExp(
+      `\\bif\\s*\\([^)]*\\b${rafVariable}\\s*===\\s*null\\b[^)]*\\)\\s*\\{?\\s*${rafVariable}\\s*=\\s*(?:window\\.)?requestAnimationFrame\\s*\\(`,
+    ).test(drag);
+  assert.ok(hasRafGuard, '同一时刻只能排队一个 rAF');
+  assert.equal((drag.match(/\brequestAnimationFrame\s*\(/g) ?? []).length, 1);
+  assert.match(drag, new RegExp(`cancelAnimationFrame\\(\\s*${rafVariable}\\s*\\)`));
+  const scrollRemoval = drag.match(
+    new RegExp(`\\.removeEventListener\\(\\s*['"]scroll['"]\\s*,\\s*${scrollListener}\\b[^)]*\\)`),
+  );
+  assert.ok(scrollRemoval);
+  const cleanupContext = drag.slice(
+    Math.max(0, scrollRemoval.index - 700),
+    scrollRemoval.index + 1000,
+  );
+  assert.match(cleanupContext, new RegExp(`cancelAnimationFrame\\(\\s*${rafVariable}\\s*\\)`));
+  assert.ok(
+    new RegExp(`\\b${rafVariable}\\s*=\\s*null\\s*;`).test(cleanupContext),
+    '清理时应归零 rAF 标识',
+  );
+  const cleanupStates = new Set(
+    [...cleanupContext.matchAll(/\b([A-Za-z_$][\w$]*)\s*=\s*(?:null|0|false)\s*;/g)].map(
+      (match) => match[1],
+    ),
+  );
+  assert.ok(cleanupStates.size >= 2, '拖动结束时应同时清理 rAF 与滚动状态');
+
+  assert.match(drag, /let autoScrollDirection: AutoScrollDirection = 0/);
+  assert.match(drag, /autoScrollDirection = scroll\.direction/);
+  assert.match(cleanupContext, /autoScrollDirection = 0/);
 });
 
 test('集合排序使用前置拖拽手柄并移除上下移动按钮', async () => {

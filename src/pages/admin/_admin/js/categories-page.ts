@@ -697,7 +697,7 @@ export function initCategoriesPage(): Cleanup {
     isLoading = true;
     shell.setAttribute('aria-busy', 'true');
     hasLoadError = false;
-    setText('admin-cats-count', '加载中…');
+    setText('admin-cats-count', '');
     if (add) add.disabled = true;
     if (multiselect) multiselect.disabled = true;
     renderDetails();

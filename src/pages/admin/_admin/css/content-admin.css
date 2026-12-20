@@ -852,7 +852,7 @@
 
 .content-editor-head {
   position: sticky;
-  top: var(--admin-topbar-h);
+  top: 0;
   z-index: 30;
   display: flex;
   min-width: 0;
@@ -992,8 +992,8 @@
 
 .content-editor-settings {
   position: sticky;
-  top: calc(var(--admin-topbar-h) + 70px);
-  max-height: calc(100vh - var(--admin-topbar-h) - 82px);
+  top: 70px;
+  max-height: calc(100dvh - var(--admin-topbar-h) - 82px);
   overflow-y: auto;
   display: flex;
   min-width: 0;
@@ -1942,7 +1942,7 @@
   }
 
   .content-editor-head {
-    top: var(--admin-topbar-h);
+    top: 0;
     min-height: 108px;
     align-content: center;
     flex-wrap: wrap;
@@ -2091,7 +2091,7 @@
   }
 
   .content-editor-head {
-    top: var(--admin-topbar-h);
+    top: 0;
   }
 
   .content-editor-heading {

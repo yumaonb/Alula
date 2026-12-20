@@ -68,6 +68,8 @@
   --t-hover: 0.2s ease;
   /* 提示出入场时长（只放时长，不带缓动：animation 短写已自带 ease，重复缓动会让整条声明失效；与 toast.ts 的 MOTION_MS 两处须同改） */
   --t-toast: 0.24s;
+  /* 顶栏与侧栏顶部格共用高度，也用于定位外壳外的自定义滚动条 */
+  --admin-topbar-h: 62px;
   /* 桌面端页面左右留白（自定义滚动条的悬停区宽度同值） */
   --page-gutter: 56px;
 

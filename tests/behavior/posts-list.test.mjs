@@ -81,7 +81,7 @@ test('文章列表：搜索与筛选分组独立，编辑常显且批量操作�
   assert.match(page, /data-post-bulk="delete"/);
 });
 
-test('后台滚动条不使用透明悬停层遮挡右侧操作', () => {
+test('后台滚动条绑定主内容区，且不使用透明悬停层遮挡右侧操作', () => {
   const scrollbar = readFileSync(
     new URL('../../src/pages/admin/_admin/components/CustomScrollbar.astro', import.meta.url),
     'utf8',
@@ -90,7 +90,33 @@ test('后台滚动条不使用透明悬停层遮挡右侧操作', () => {
     new URL('../../src/pages/admin/_admin/js/scrollbar.ts', import.meta.url),
     'utf8',
   );
+  const containerStyles = scrollbar.match(/\.custom-scrollbar-container\s*\{([^}]*)\}/)?.[1];
+  const mainBinding = [
+    ...script.matchAll(/\b(?:const|let)\s+([A-Za-z_$][\w$]*)\s*=\s*([^;]+);/g),
+  ].find(
+    (match) =>
+      /(?:querySelector|getElementById|byId)/.test(match[2]) &&
+      /['"]#?swup['"]/.test(match[2]) &&
+      /['"]\.admin-main['"]/.test(match[2]),
+  );
+
+  assert.ok(containerStyles);
+  assert.match(containerStyles, /top:\s*var\(--admin-topbar-h\);/);
+  assert.match(containerStyles, /height:\s*calc\(100(?:d)?vh - var\(--admin-topbar-h\)\);/);
   assert.doesNotMatch(scrollbar, /scrollbar-hover-zone/);
+  assert.ok(mainBinding, '滚动条应绑定 #swup，并回退到 .admin-main');
+  const main = mainBinding[1];
+  assert.match(script, new RegExp(`\\b${main}(?:\\?\\.|\\.)scrollTop\\b`));
+  assert.match(script, new RegExp(`\\b${main}(?:\\?\\.|\\.)scrollHeight\\b`));
+  assert.match(script, new RegExp(`\\b${main}(?:\\?\\.|\\.)clientHeight\\b`));
+  assert.match(script, new RegExp(`\\b${main}(?:\\?\\.|\\.)scrollTo\\(`));
+  assert.match(script, new RegExp(`\\b${main}(?:\\?\\.|\\.)addEventListener\\(\\s*['"]scroll['"]`));
+  assert.doesNotMatch(
+    script,
+    /\bdocument\s*\.\s*(?:documentElement|scrollingElement)\s*\.\s*(?:scrollHeight|scrollTop|clientHeight)\b/,
+  );
+  assert.doesNotMatch(script, /\b(?:window|globalThis)\s*\.\s*(?:scrollBy|scrollY|scrollTo)\b/);
+  assert.doesNotMatch(script, /\bwindow\s*\.\s*addEventListener\(\s*['"]scroll['"]/);
   assert.match(script, /e\.clientX >= window\.innerWidth - hoverWidth/);
 });
 
@@ -267,7 +293,7 @@ test('删除计划：新增文章撤销暂存，已存在文章暂存删除，�
   ]);
 });
 
-test('文章列表读取期间显示可复用的表格骨架行', () => {
+test('文章列表读取期间只显示骨架，不出现可见加载文字', () => {
   const page = readFileSync(
     new URL('../../src/pages/admin/posts/list.astro', import.meta.url),
     'utf8',
@@ -277,10 +303,54 @@ test('文章列表读取期间显示可复用的表格骨架行', () => {
     'utf8',
   );
 
-  assert.match(page, /posts-admin-skeleton-row/);
+  assert.doesNotMatch(page, /加载中|扫描中|正在读取|建立中/);
+  assert.doesNotMatch(controller, /加载中|扫描中|正在读取|建立中/);
+  assert.match(page, /data-admin-page="posts"[\s\S]*?aria-busy="true"/);
+  const tableBodyStart = page.indexOf('<tbody id="admin-posts-list">');
+  const tableBodyEnd = page.indexOf('</tbody>', tableBodyStart);
+  assert.ok(tableBodyStart >= 0 && tableBodyEnd > tableBodyStart);
+  const tableBody = page.slice(tableBodyStart, tableBodyEnd);
+  const staticSkeletonRows =
+    tableBody.match(/<tr\b[^>]*class=["'][^"']*\bposts-admin-skeleton-row\b[^"']*["'][^>]*>/g) ??
+    [];
+  assert.equal(staticSkeletonRows.length, 5);
   assert.match(page, /<template id="admin-posts-skeleton">/);
+  assert.match(controller, /page\?\.setAttribute\('aria-busy', 'true'\)/);
+  assert.match(controller, /page\?\.setAttribute\('aria-busy', 'false'\)/);
   assert.match(controller, /function renderLoadingSkeleton\(\)/);
   assert.match(controller, /skeletonTemplate\.content\.cloneNode\(true\)/);
+  assert.match(controller, /function createSkeletonRow\(\): HTMLTableRowElement/);
+  const skeletonStart = controller.indexOf('function renderLoadingSkeleton()');
+  const loadStart = controller.indexOf('async function load()', skeletonStart);
+  assert.ok(skeletonStart >= 0 && loadStart > skeletonStart);
+  const skeletonRenderer = controller.slice(skeletonStart, loadStart);
+  const jsSkeletonCounts = [
+    ...skeletonRenderer.matchAll(/Array\.from\(\s*\{\s*length:\s*(\d+)\s*\}/g),
+  ].map((match) => Number(match[1]));
+  assert.ok(jsSkeletonCounts.length > 0, 'JS 加载骨架应声明行数');
+  for (const count of jsSkeletonCounts) {
+    assert.equal(count, staticSkeletonRows.length);
+  }
+});
+
+test('文章列表等待完整快照后再展示，不保留分阶段索引状态', () => {
+  const controller = readFileSync(
+    new URL('../../src/pages/admin/_admin/js/posts-list-page.ts', import.meta.url),
+    'utf8',
+  );
+  const loadStart = controller.indexOf('async function load(): Promise<void>');
+  const loadEnd = controller.indexOf('function onClick(', loadStart);
+
+  assert.ok(loadStart >= 0);
+  assert.ok(loadEnd > loadStart);
+  const loadBody = controller.slice(loadStart, loadEnd);
+  assert.match(loadBody, /isLoading = true;/);
+  assert.match(loadBody, /const snapshot = await loadPostListData\(branch, isCurrent\);/);
+  assert.match(loadBody, /baseEntries = snapshot\.entries;/);
+  assert.match(loadBody, /remoteCategories = snapshot\.categories;/);
+  assert.match(loadBody, /remoteNames = snapshot\.names;/);
+  assert.match(loadBody, /finally \{[\s\S]*?isLoading = false;/);
+  assert.doesNotMatch(controller, /\bisIndexing\b|\bonEntries\b/);
 });
 
 test('文章图片库读取期间显示与图片卡片匹配的骨架', () => {

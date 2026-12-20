@@ -41,6 +41,10 @@
   line-height: 1.6;
 }
 
+.category-admin-count {
+  min-height: 1.6em;
+}
+
 .category-admin-search {
   position: relative;
   flex: 1;
@@ -574,7 +578,7 @@
   }
 
   .category-admin-detail {
-    scroll-margin-top: calc(var(--admin-topbar-h) + 12px);
+    scroll-margin-top: 12px;
   }
 
   .category-admin-detail-actions {

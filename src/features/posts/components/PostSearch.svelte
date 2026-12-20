@@ -217,11 +217,22 @@
       class="post-search-dropdown glass"
       id="post-search-dropdown"
       role="listbox"
+      aria-busy={isLoading}
       bind:this={dropdownEl}
     >
       <div class="post-search-scroll">
         {#if isLoading}
-          <div class="psd-empty">搜索中…</div>
+          <div class="psd-loading" aria-hidden="true">
+            {#each Array(3) as _}
+              <div class="psd-skeleton">
+                <span class="skeleton psd-skeleton-title"></span>
+                <span class="psd-skeleton-excerpt">
+                  <span class="skeleton psd-skeleton-line"></span>
+                  <span class="skeleton psd-skeleton-line psd-skeleton-line--short"></span>
+                </span>
+              </div>
+            {/each}
+          </div>
         {:else if errorMsg}
           <div class="psd-empty">{errorMsg}</div>
         {:else if results.length === 0}
@@ -411,6 +422,39 @@
     color: var(--white);
     border-radius: 3px;
     padding: 0 2px;
+  }
+
+  .psd-loading {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .psd-skeleton {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+  }
+
+  .psd-skeleton-title {
+    width: 58%;
+    height: 1.26rem;
+  }
+
+  .psd-skeleton-excerpt {
+    display: flex;
+    flex-direction: column;
+    gap: 0.42rem;
+  }
+
+  .psd-skeleton-line {
+    width: 100%;
+    height: 0.78rem;
+  }
+
+  .psd-skeleton-line--short {
+    width: 68%;
   }
 
   :global(.psd-empty) {
