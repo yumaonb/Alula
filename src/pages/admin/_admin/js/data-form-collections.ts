@@ -190,7 +190,7 @@ export function renderDataCollection(
         if (isExpanded) host.expanded.delete(key);
         else host.expanded.add(key);
         host.render();
-        focusDataRow(key, !isExpanded);
+        focusDataRow(key);
       },
       host.signal,
     );

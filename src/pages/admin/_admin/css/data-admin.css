@@ -479,7 +479,7 @@
   min-width: 0;
   flex-direction: column;
   gap: 16px;
-  padding: 10px 8px 16px 80px;
+  padding: 10px 8px 16px 30px;
 }
 
 .data-row-body[hidden] {
@@ -551,7 +551,7 @@
   }
 
   .data-row-body {
-    padding: 10px 4px 14px 66px;
+    padding: 10px 4px 14px;
   }
 
   .data-string-row {
