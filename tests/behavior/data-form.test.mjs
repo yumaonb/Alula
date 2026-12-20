@@ -21,11 +21,378 @@ import {
   resolveAutoScroll,
   resolveDragRestoreOffset,
   resolveSortTarget,
-} from '../../src/pages/admin/_admin/js/data-form-drag.ts';
+} from '../../src/pages/admin/_admin/js/data-form-drag-geometry.ts';
+import { bindSortableRows } from '../../src/pages/admin/_admin/js/data-form-drag.ts';
 import { extractExport } from '../../src/pages/admin/_admin/js/ts-literal.ts';
 
 async function readRepositoryFile(path) {
   return readFile(fileURLToPath(new URL(`../../${path}`, import.meta.url)), 'utf8');
+}
+
+class FakeClassList {
+  constructor() {
+    this.values = new Set();
+  }
+
+  add(...names) {
+    for (const name of names) this.values.add(name);
+  }
+
+  remove(...names) {
+    for (const name of names) this.values.delete(name);
+  }
+
+  contains(name) {
+    return this.values.has(name);
+  }
+}
+
+class FakeStyle {
+  constructor() {
+    this.position = '';
+    this.top = '';
+    this.left = '';
+    this.width = '';
+    this.height = '';
+    this.margin = '';
+    this.zIndex = '';
+    this.transform = '';
+    this.flex = '';
+  }
+
+  setProperty(name, value) {
+    const property = name.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
+    this[property] = String(value);
+  }
+
+  removeProperty(name) {
+    const property = name.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
+    this[property] = '';
+  }
+
+  clear() {
+    for (const property of Object.keys(this)) this[property] = '';
+  }
+}
+
+class FakeEventTarget {
+  constructor() {
+    this.listeners = new Map();
+  }
+
+  addEventListener(type, listener, options) {
+    if (typeof listener !== 'function') return;
+    const signal = typeof options === 'object' ? options?.signal : null;
+    if (signal?.aborted) return;
+    const entries = this.listeners.get(type) ?? [];
+    const entry = {
+      listener,
+      once: typeof options === 'object' && options?.once === true,
+      signal,
+      onAbort: null,
+    };
+    if (signal) {
+      entry.onAbort = () => this.removeEventListener(type, listener);
+      signal.addEventListener('abort', entry.onAbort, { once: true });
+    }
+    entries.push(entry);
+    this.listeners.set(type, entries);
+  }
+
+  removeEventListener(type, listener) {
+    const entries = this.listeners.get(type);
+    if (!entries) return;
+    const index = entries.findIndex((entry) => entry.listener === listener);
+    if (index >= 0) {
+      const [entry] = entries.splice(index, 1);
+      if (entry.signal && entry.onAbort) {
+        entry.signal.removeEventListener('abort', entry.onAbort);
+      }
+    }
+    if (entries.length === 0) this.listeners.delete(type);
+  }
+
+  dispatchEvent(event) {
+    event.target ??= this;
+    event.currentTarget = this;
+    for (const entry of [...(this.listeners.get(event.type) ?? [])]) {
+      if (entry.signal?.aborted) continue;
+      if (entry.once) this.removeEventListener(event.type, entry.listener);
+      entry.listener.call(this, event);
+    }
+    event.currentTarget = null;
+    return !event.defaultPrevented;
+  }
+
+  listenerCount(type) {
+    return this.listeners.get(type)?.length ?? 0;
+  }
+}
+
+class FakeElement extends FakeEventTarget {
+  constructor(tagName = 'div') {
+    super();
+    this.tagName = tagName.toUpperCase();
+    this.attributes = new Map();
+    this.children = [];
+    this.classList = new FakeClassList();
+    this.computedStyle = { overflowY: 'visible' };
+    this.isConnected = true;
+    this.parentElement = null;
+    this.style = new FakeStyle();
+    this.scrollHeight = 0;
+    this.clientHeight = 0;
+    this.scrollTop = 0;
+    this.rect = { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 };
+  }
+
+  appendChild(child) {
+    if (child.parentElement) child.remove();
+    child.parentElement = this;
+    child.isConnected = this.isConnected;
+    this.children.push(child);
+    return child;
+  }
+
+  before(child) {
+    const parent = this.parentElement;
+    if (!parent) return;
+    child.remove();
+    const index = parent.children.indexOf(this);
+    parent.children.splice(index, 0, child);
+    child.parentElement = parent;
+    child.isConnected = parent.isConnected;
+  }
+
+  remove() {
+    if (!this.parentElement) return;
+    const index = this.parentElement.children.indexOf(this);
+    if (index >= 0) this.parentElement.children.splice(index, 1);
+    this.parentElement = null;
+    this.isConnected = false;
+  }
+
+  getBoundingClientRect() {
+    return this.rect;
+  }
+
+  setRect({ top, left = 0, width = 0, height }) {
+    this.rect = {
+      top,
+      left,
+      width,
+      height,
+      bottom: top + height,
+      right: left + width,
+    };
+  }
+
+  setAttribute(name, value) {
+    this.attributes.set(name, String(value));
+  }
+
+  getAttribute(name) {
+    return this.attributes.get(name) ?? null;
+  }
+
+  removeAttribute(name) {
+    this.attributes.delete(name);
+    if (name === 'style') this.style.clear();
+  }
+
+  querySelector(selector) {
+    return selector === '[data-data-drag-handle]' ? (this.dragHandle ?? null) : null;
+  }
+}
+
+class FakeButtonElement extends FakeElement {
+  constructor() {
+    super('button');
+    this.disabled = false;
+    this.isFocused = false;
+    this.capturePointerId = null;
+    this.title = '';
+  }
+
+  focus() {
+    this.isFocused = true;
+  }
+
+  setPointerCapture(pointerId) {
+    this.capturePointerId = pointerId;
+  }
+
+  hasPointerCapture(pointerId) {
+    return this.capturePointerId === pointerId;
+  }
+
+  releasePointerCapture(pointerId) {
+    if (this.capturePointerId === pointerId) this.capturePointerId = null;
+  }
+}
+
+class FakePointerEvent {
+  constructor(type, init = {}) {
+    this.type = type;
+    this.pointerId = init.pointerId ?? 1;
+    this.button = init.button ?? 0;
+    this.isPrimary = init.isPrimary ?? true;
+    this.clientX = init.clientX ?? 0;
+    this.clientY = init.clientY ?? 0;
+    this.currentTarget = null;
+    this.defaultPrevented = false;
+  }
+
+  preventDefault() {
+    this.defaultPrevented = true;
+  }
+}
+
+class FakeKeyboardEvent {
+  constructor(type, init = {}) {
+    this.type = type;
+    this.key = init.key ?? '';
+    this.currentTarget = null;
+    this.defaultPrevented = false;
+  }
+
+  preventDefault() {
+    this.defaultPrevented = true;
+  }
+}
+
+function installDragEnvironment() {
+  const previousGlobals = new Map();
+  const setGlobal = (name, value) => {
+    if (!previousGlobals.has(name)) {
+      previousGlobals.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
+    }
+    Object.defineProperty(globalThis, name, {
+      configurable: true,
+      writable: true,
+      value,
+    });
+  };
+
+  let nextFrameId = 1;
+  let frameRequests = 0;
+  const pendingFrames = new Map();
+  const cancelledFrames = [];
+  const requestAnimationFrame = (callback) => {
+    const frameId = nextFrameId++;
+    frameRequests++;
+    pendingFrames.set(frameId, callback);
+    return frameId;
+  };
+  const cancelAnimationFrame = (frameId) => {
+    cancelledFrames.push(frameId);
+    pendingFrames.delete(frameId);
+  };
+  const stepAnimationFrame = (timestamp) => {
+    const callbacks = [...pendingFrames.values()];
+    pendingFrames.clear();
+    for (const callback of callbacks) callback(timestamp);
+  };
+
+  const windowTarget = new FakeEventTarget();
+  windowTarget.matchMedia = () => ({ matches: false });
+  windowTarget.PointerEvent = FakePointerEvent;
+  windowTarget.requestAnimationFrame = requestAnimationFrame;
+  windowTarget.cancelAnimationFrame = cancelAnimationFrame;
+
+  const body = new FakeElement('body');
+  const documentTarget = new FakeEventTarget();
+  documentTarget.body = body;
+  documentTarget.createElement = (tagName) => new FakeElement(tagName);
+
+  setGlobal('Element', FakeElement);
+  setGlobal('HTMLElement', FakeElement);
+  setGlobal('HTMLButtonElement', FakeButtonElement);
+  setGlobal('SVGElement', class FakeSvgElement extends FakeElement {});
+  setGlobal('PointerEvent', FakePointerEvent);
+  setGlobal('window', windowTarget);
+  setGlobal('document', documentTarget);
+  setGlobal('requestAnimationFrame', requestAnimationFrame);
+  setGlobal('cancelAnimationFrame', cancelAnimationFrame);
+  setGlobal('getComputedStyle', (element) => ({
+    overflowY: element.computedStyle.overflowY,
+    transform: element.style.transform || 'none',
+    getPropertyValue(property) {
+      return element.style[property] ?? '';
+    },
+  }));
+
+  return {
+    window: windowTarget,
+    document: documentTarget,
+    body,
+    stepAnimationFrame,
+    get frameRequests() {
+      return frameRequests;
+    },
+    get pendingFrameCount() {
+      return pendingFrames.size;
+    },
+    get cancelledFrameCount() {
+      return cancelledFrames.length;
+    },
+    restore() {
+      for (const [name, descriptor] of previousGlobals) {
+        if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+        else delete globalThis[name];
+      }
+    },
+  };
+}
+
+function createSortableFixture(documentTarget) {
+  const outerScroll = new FakeElement('div');
+  outerScroll.computedStyle.overflowY = 'auto';
+  outerScroll.clientHeight = 500;
+  outerScroll.scrollHeight = 1000;
+  outerScroll.scrollTop = 80;
+
+  const innerScroll = new FakeElement('div');
+  innerScroll.computedStyle.overflowY = 'auto';
+  innerScroll.clientHeight = 300;
+  innerScroll.scrollHeight = 800;
+  innerScroll.setRect({ top: 100, left: 20, width: 320, height: 300 });
+  outerScroll.appendChild(innerScroll);
+
+  const list = new FakeElement('div');
+  innerScroll.appendChild(list);
+
+  const rows = [120, 170, 220].map((top) => {
+    const row = new FakeElement('div');
+    row.setRect({ top, left: 20, width: 320, height: 40 });
+    const handle = new FakeButtonElement();
+    row.dragHandle = handle;
+    row.appendChild(handle);
+    list.appendChild(row);
+    return row;
+  });
+
+  documentTarget.body.appendChild(outerScroll);
+  return { outerScroll, innerScroll, list, rows, handles: rows.map((row) => row.dragHandle) };
+}
+
+async function flushPromises() {
+  await new Promise((resolve) => setImmediate(resolve));
+}
+
+function assertDragListenersCleared(environment, scrollContainer, handle) {
+  const listeners = [
+    [environment.window, 'pointermove'],
+    [environment.window, 'pointerup'],
+    [environment.window, 'pointercancel'],
+    [environment.window, 'blur'],
+    [environment.document, 'keydown'],
+    [scrollContainer, 'scroll'],
+    [handle, 'lostpointercapture'],
+  ];
+  for (const [target, type] of listeners) {
+    assert.equal(target.listenerCount(type), 0, `${type} 监听器未清理`);
+  }
 }
 
 test('controller 用 text 控件向 dirty guard 同步集合等显式脏状态', async () => {
@@ -235,118 +602,181 @@ test('拖拽自动滚动到达滚动边界后立即停止，不再推动列表',
   assert.equal(resolveAutoScroll(880, 900, 0, topInset, bottomInset, 2398, 2400).direction, 1);
 });
 
-test('拖拽排序滚动最近可滚动祖先，并受意图门槛、热区延迟与单一 rAF 约束', async () => {
-  const drag = await readRepositoryFile('src/pages/admin/_admin/js/data-form-drag.ts');
-  const intentThreshold = drag.match(
-    /\b(?:const|let)\s+([A-Za-z_$][\w$]*)\s*(?::\s*number)?\s*=\s*8(?:\.0+)?\s*;/,
-  )?.[1];
-  const edgeDelay = drag.match(
-    /\b(?:const|let)\s+([A-Za-z_$][\w$]*)\s*(?::\s*number)?\s*=\s*320(?:\.0+)?\s*;/,
-  )?.[1];
-  const scrollListener = drag.match(
-    /\.addEventListener\(\s*['"]scroll['"]\s*,\s*([A-Za-z_$][\w$]*)/,
-  )?.[1];
-  const rafVariable = [
-    ...drag.matchAll(
-      /\b(?:let|const)\s+([A-Za-z_$][\w$]*)\s*(?::\s*number\s*\|\s*null)?\s*=\s*null\s*;/g,
-    ),
-  ]
-    .map((match) => match[1])
-    .find((name) =>
-      new RegExp(`\\b${name}\\s*=\\s*(?:window\\.)?requestAnimationFrame\\s*\\(`).test(drag),
-    );
+test('拖拽按意图启动，在最近可滚动祖先内延迟自动滚动，并只维持一个 rAF', async () => {
+  const environment = installDragEnvironment();
+  const { window, document, body, stepAnimationFrame } = environment;
+  const { outerScroll, innerScroll, list, rows, handles } =
+    createSortableFixture(document);
+  const abortController = new AbortController();
+  const commits = [];
+  const pointer = (type, init) => new FakePointerEvent(type, { pointerId: 7, ...init });
 
-  assert.match(drag, /resolveSortTarget\(centers, pointerCenter, targetIndex, dragHysteresis\)/);
-  assert.match(drag, /function pinDraggedRow\(\)/);
-  assert.match(drag, /rows\[index\]\.style\.position = 'fixed'/);
-  assert.match(drag, /function restoreDraggedRow\(offset = 0\)/);
-  assert.match(drag, /resolveDragRestoreOffset\(/);
-  const settleStart = drag.indexOf('function settle(');
-  const restoreOffsetIndex = drag.indexOf(
-    'const startOffset = resolveDragRestoreOffset(',
-    settleStart,
-  );
-  const restoreUseIndex = drag.indexOf('restoreDraggedRow(startOffset)', restoreOffsetIndex);
-  assert.ok(restoreOffsetIndex > settleStart && restoreUseIndex > restoreOffsetIndex);
-  assert.doesNotMatch(drag, /isAtSortBoundary/);
-  assert.match(drag, /scrollHeight - scrollContainer\.clientHeight/);
-  assert.match(drag, /Math\.min\([\s\S]*maxScrollTop/);
-  assert.ok(intentThreshold, '缺少 8px 拖动意图门槛常量');
-  assert.ok(edgeDelay, '缺少 320ms 边缘与目标位置保持延迟常量');
-  assert.ok(scrollListener, '应监听最近可滚动祖先的 scroll 事件');
-  assert.ok(rafVariable, '缺少可清理的 rAF 状态');
+  try {
+    bindSortableRows(rows, abortController.signal, (fromIndex, targetIndex) => {
+      commits.push({ fromIndex, targetIndex });
+    });
 
-  const intentDeclarationEnd = drag.indexOf(intentThreshold) + intentThreshold.length;
-  const intentUseIndex = drag.indexOf(intentThreshold, intentDeclarationEnd);
-  const edgeDelayDeclarationEnd = drag.indexOf(edgeDelay) + edgeDelay.length;
-  const edgeDelayUseIndex = drag.indexOf(edgeDelay, edgeDelayDeclarationEnd);
-  assert.ok(intentUseIndex >= 0, '8px 门槛应实际参与拖动判断');
-  assert.ok(edgeDelayUseIndex >= 0, '320ms 延迟应实际参与自动滚动判断');
-  assert.match(
-    drag.slice(Math.max(0, intentUseIndex - 120), intentUseIndex + 180),
-    /(?:Math\.(?:abs|hypot)|client[XY]|pointer|distance|offset|[<>]=?)/i,
-  );
-  assert.match(
-    drag.slice(Math.max(0, edgeDelayUseIndex - 160), edgeDelayUseIndex + 220),
-    /(?:setTimeout|frameTime|elapsed|timestamp|time|now|[<>]=?|\+|-)/i,
-  );
+    handles[0].dispatchEvent(pointer('pointerdown', { clientX: 100, clientY: 150, button: 2 }));
+    assert.equal(environment.pendingFrameCount, 0);
+    assert.equal(body.classList.contains('is-dragging-data'), false);
 
-  const overflowIndex = drag.indexOf('overflowY');
-  assert.ok(overflowIndex >= 0, '应检查祖先的 overflowY');
-  const ancestorContext = drag.slice(Math.max(0, overflowIndex - 500), overflowIndex + 800);
-  assert.match(ancestorContext, /getComputedStyle\(/);
-  assert.match(ancestorContext, /(?:while|for)\s*\(/);
-  assert.match(ancestorContext, /\.parentElement\b/);
-  assert.match(ancestorContext, /['"](?:auto|scroll)['"]/);
-  assert.match(drag, /\.getBoundingClientRect\(\)/);
-  assert.match(drag, /\.scrollTop\b/);
-  assert.match(drag, /\.scrollHeight\b/);
-  assert.match(drag, /\.clientHeight\b/);
-  assert.match(
-    drag,
-    new RegExp(`\\.removeEventListener\\(\\s*['"]scroll['"]\\s*,\\s*${scrollListener}\\b`),
-  );
-  assert.doesNotMatch(drag, /\b(?:window|globalThis)\s*\.\s*(?:scrollBy|scrollY|scrollTo)\b/);
-  assert.doesNotMatch(
-    drag,
-    /\bdocument\s*\.\s*(?:body|documentElement|scrollingElement)\s*\.\s*(?:scrollHeight|scrollTop|clientHeight)\b/,
-  );
-  assert.doesNotMatch(drag, /\bwindow\s*\.\s*addEventListener\(\s*['"]scroll['"]/);
-  assert.doesNotMatch(drag, /\bdocument\s*\.\s*addEventListener\(\s*['"]scroll['"]/);
-  assert.doesNotMatch(drag, /behavior\s*:\s*['"]smooth['"]/);
-  const hasRafGuard =
-    new RegExp(`\\bif\\s*\\([^)]*\\b${rafVariable}\\s*!==\\s*null\\b[^)]*\\)\\s*return\\s*;`).test(
-      drag,
-    ) ||
-    new RegExp(
-      `\\bif\\s*\\([^)]*\\b${rafVariable}\\s*===\\s*null\\b[^)]*\\)\\s*\\{?\\s*${rafVariable}\\s*=\\s*(?:window\\.)?requestAnimationFrame\\s*\\(`,
-    ).test(drag);
-  assert.ok(hasRafGuard, '同一时刻只能排队一个 rAF');
-  assert.equal((drag.match(/\brequestAnimationFrame\s*\(/g) ?? []).length, 1);
-  assert.match(drag, new RegExp(`cancelAnimationFrame\\(\\s*${rafVariable}\\s*\\)`));
-  const scrollRemoval = drag.match(
-    new RegExp(`\\.removeEventListener\\(\\s*['"]scroll['"]\\s*,\\s*${scrollListener}\\b[^)]*\\)`),
-  );
-  assert.ok(scrollRemoval);
-  const cleanupContext = drag.slice(
-    Math.max(0, scrollRemoval.index - 700),
-    scrollRemoval.index + 1000,
-  );
-  assert.match(cleanupContext, new RegExp(`cancelAnimationFrame\\(\\s*${rafVariable}\\s*\\)`));
-  assert.ok(
-    new RegExp(`\\b${rafVariable}\\s*=\\s*null\\s*;`).test(cleanupContext),
-    '清理时应归零 rAF 标识',
-  );
-  const cleanupStates = new Set(
-    [...cleanupContext.matchAll(/\b([A-Za-z_$][\w$]*)\s*=\s*(?:null|0|false)\s*;/g)].map(
-      (match) => match[1],
-    ),
-  );
-  assert.ok(cleanupStates.size >= 2, '拖动结束时应同时清理 rAF 与滚动状态');
+    const startEvent = pointer('pointerdown', { clientX: 100, clientY: 150 });
+    handles[0].dispatchEvent(startEvent);
+    assert.equal(startEvent.defaultPrevented, true);
+    assert.equal(handles[0].isFocused, true);
+    assert.equal(handles[0].hasPointerCapture(7), true);
 
-  assert.match(drag, /let autoScrollDirection: AutoScrollDirection = 0/);
-  assert.match(drag, /autoScrollDirection = scroll\.direction/);
-  assert.match(cleanupContext, /autoScrollDirection = 0/);
+    window.dispatchEvent(pointer('pointermove', { clientX: 100, clientY: 157 }));
+    assert.equal(body.classList.contains('is-dragging-data'), false);
+    assert.equal(rows[0].style.position, '');
+    assert.equal(list.children.length, 3);
+    assert.equal(environment.pendingFrameCount, 0);
+
+    window.dispatchEvent(pointer('pointermove', { clientX: 100, clientY: 158 }));
+    assert.equal(body.classList.contains('is-dragging-data'), true);
+    assert.equal(list.classList.contains('is-sorting'), true);
+    assert.equal(rows[0].classList.contains('is-dragging'), true);
+    assert.equal(handles[0].classList.contains('is-dragging'), true);
+    assert.equal(rows[0].style.position, 'fixed');
+    assert.equal(list.children.length, 4);
+    assert.notEqual(list.children[0], rows[0]);
+    assert.equal(list.children[1], rows[0]);
+    assert.equal(innerScroll.listenerCount('scroll'), 1);
+    assert.equal(outerScroll.listenerCount('scroll'), 0);
+    assert.equal(handles[0].listenerCount('lostpointercapture'), 1);
+    assert.equal(environment.pendingFrameCount, 1);
+    assert.equal(environment.frameRequests, 1);
+
+    window.dispatchEvent(pointer('pointermove', { clientX: 100, clientY: 200 }));
+    window.dispatchEvent(pointer('pointermove', { clientX: 100, clientY: 202 }));
+    innerScroll.dispatchEvent({ type: 'scroll', currentTarget: null, defaultPrevented: false });
+    assert.equal(environment.pendingFrameCount, 1);
+    assert.equal(environment.frameRequests, 1);
+
+    stepAnimationFrame(1000);
+    assert.equal(environment.pendingFrameCount, 0);
+    assert.equal(innerScroll.scrollTop, 0);
+
+    outerScroll.dispatchEvent({ type: 'scroll', currentTarget: null, defaultPrevented: false });
+    assert.equal(environment.pendingFrameCount, 0);
+    innerScroll.dispatchEvent({ type: 'scroll', currentTarget: null, defaultPrevented: false });
+    assert.equal(environment.pendingFrameCount, 1);
+    assert.equal(environment.frameRequests, 2);
+
+    window.dispatchEvent(pointer('pointermove', { clientX: 100, clientY: 320 }));
+    innerScroll.dispatchEvent({ type: 'scroll', currentTarget: null, defaultPrevented: false });
+    window.dispatchEvent(pointer('pointermove', { clientX: 101, clientY: 321 }));
+    assert.equal(environment.pendingFrameCount, 1);
+    assert.equal(environment.frameRequests, 2);
+
+    stepAnimationFrame(1001);
+    assert.equal(innerScroll.scrollTop, 0);
+    assert.equal(environment.pendingFrameCount, 1);
+
+    stepAnimationFrame(1320);
+    assert.equal(innerScroll.scrollTop, 0);
+    assert.equal(environment.pendingFrameCount, 1);
+
+    stepAnimationFrame(1321);
+    assert.ok(innerScroll.scrollTop > 0);
+    assert.equal(outerScroll.scrollTop, 80);
+    assert.equal(environment.pendingFrameCount, 1);
+
+    const frameRequestsBeforeRelease = environment.frameRequests;
+    const cancellationsBeforeRelease = environment.cancelledFrameCount;
+    window.dispatchEvent(pointer('pointerup', { clientX: 101, clientY: 321 }));
+    assert.equal(environment.pendingFrameCount, 0);
+    assert.ok(environment.cancelledFrameCount > cancellationsBeforeRelease);
+
+    await flushPromises();
+
+    assert.deepEqual(commits, [{ fromIndex: 0, targetIndex: 2 }]);
+    assert.equal(body.classList.contains('is-dragging-data'), false);
+    assert.equal(list.classList.contains('is-sorting'), false);
+    assert.equal(rows[0].classList.contains('is-dragging'), false);
+    assert.equal(handles[0].classList.contains('is-dragging'), false);
+    assert.equal(rows[0].style.position, '');
+    assert.equal(handles[0].hasPointerCapture(7), false);
+    assert.equal(list.children.length, 3);
+    assertDragListenersCleared(environment, innerScroll, handles[0]);
+
+    window.dispatchEvent(pointer('pointermove', { clientX: 100, clientY: 320 }));
+    innerScroll.dispatchEvent({ type: 'scroll', currentTarget: null, defaultPrevented: false });
+    window.dispatchEvent(pointer('pointerup', { clientX: 100, clientY: 320 }));
+    assert.equal(environment.frameRequests, frameRequestsBeforeRelease);
+    assert.deepEqual(commits, [{ fromIndex: 0, targetIndex: 2 }]);
+  } finally {
+    abortController.abort();
+    environment.restore();
+  }
+});
+
+test('拖拽由 Esc 或 pointercancel 取消后释放监听、rAF 和视觉状态且不提交', async () => {
+  const environment = installDragEnvironment();
+  const { window, document, body } = environment;
+  const { innerScroll, list, rows, handles } = createSortableFixture(document);
+  const abortController = new AbortController();
+  const commits = [];
+  const pointer = (type, init) => new FakePointerEvent(type, { pointerId: 9, ...init });
+
+  try {
+    bindSortableRows(rows, abortController.signal, (fromIndex, targetIndex) => {
+      commits.push({ fromIndex, targetIndex });
+    });
+
+    const beginDrag = () => {
+      handles[0].dispatchEvent(pointer('pointerdown', { clientX: 100, clientY: 150 }));
+      window.dispatchEvent(pointer('pointermove', { clientX: 100, clientY: 160 }));
+    };
+
+    beginDrag();
+    assert.equal(environment.pendingFrameCount, 1);
+    assert.equal(rows[0].style.position, 'fixed');
+
+    const escapeEvent = new FakeKeyboardEvent('keydown', { key: 'Escape' });
+    document.dispatchEvent(escapeEvent);
+    assert.equal(escapeEvent.defaultPrevented, true);
+    assert.equal(environment.pendingFrameCount, 0);
+    assert.ok(environment.cancelledFrameCount > 0);
+
+    await flushPromises();
+    assert.deepEqual(commits, []);
+    assert.equal(body.classList.contains('is-dragging-data'), false);
+    assert.equal(list.classList.contains('is-sorting'), false);
+    assert.equal(rows[0].classList.contains('is-dragging'), false);
+    assert.equal(handles[0].classList.contains('is-dragging'), false);
+    assert.equal(rows[0].style.position, '');
+    assert.equal(handles[0].hasPointerCapture(9), false);
+    assert.equal(list.children.length, 3);
+    assertDragListenersCleared(environment, innerScroll, handles[0]);
+
+    const requestsAfterEscape = environment.frameRequests;
+    window.dispatchEvent(pointer('pointermove', { clientX: 100, clientY: 320 }));
+    innerScroll.dispatchEvent({ type: 'scroll', currentTarget: null, defaultPrevented: false });
+    assert.equal(environment.frameRequests, requestsAfterEscape);
+
+    beginDrag();
+    assert.equal(environment.pendingFrameCount, 1);
+    window.dispatchEvent(pointer('pointercancel', { pointerId: 9 }));
+    assert.equal(environment.pendingFrameCount, 0);
+
+    await flushPromises();
+    assert.deepEqual(commits, []);
+    assert.equal(body.classList.contains('is-dragging-data'), false);
+    assert.equal(rows[0].style.position, '');
+    assert.equal(list.children.length, 3);
+    assertDragListenersCleared(environment, innerScroll, handles[0]);
+
+    const requestsAfterCancel = environment.frameRequests;
+    window.dispatchEvent(pointer('pointermove', { clientX: 100, clientY: 320 }));
+    window.dispatchEvent(pointer('pointerup', { clientX: 100, clientY: 320 }));
+    innerScroll.dispatchEvent({ type: 'scroll', currentTarget: null, defaultPrevented: false });
+    assert.equal(environment.frameRequests, requestsAfterCancel);
+    assert.deepEqual(commits, []);
+  } finally {
+    abortController.abort();
+    environment.restore();
+  }
 });
 
 test('集合排序使用前置拖拽手柄并移除上下移动按钮', async () => {

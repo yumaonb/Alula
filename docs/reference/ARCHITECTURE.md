@@ -224,7 +224,9 @@ motion 用法守两条约定：
 | `src/pages/admin/_admin/js/editor-markdown-ui.ts` | `src/pages/admin/_admin/js/editor-page.ts` · `src/pages/admin/_admin/js/markdown-editor.ts` | Markdown 工具栏、格式弹窗、快捷键、源码行提示与预览块回跳的 DOM 交互 |
 | `src/pages/admin/_admin/js/editor-media.ts` | `src/pages/admin/_admin/js/editor-page.ts` | 封面及正文图片上传、待上传 / 已暂存 / 仓库图片库合并、引用计数与插入正文；图片库展开时才读取完整图片，预览只读取正文引用图，并协调图片预览资源释放 |
 | `src/pages/admin/_admin/js/data-form.ts` | `src/pages/admin/_admin/js/pages.ts` | 站点数据页共用表单控制器：按 `data-schemas.ts` 的字段声明渲染开关 / 输入 / 可增删列表，经 `ts-literal.ts` 解析与写回，文件里未声明的字段原样保留，改动暂存进待提交队列 |
-| `src/pages/admin/_admin/js/data-form-drag.ts` | `src/pages/admin/_admin/js/data-form-collections.ts` | 集合与字符串列表的前置手柄拖拽排序：绑定最近可滚动祖先（后台即 `.admin-main`），按下后移动超过 `8px` 才进入拖拽；拖拽行改用固定定位并以原位占位保留列表尺寸，避免视觉位移扩大滚动内容；指针在上下边缘保持 `320ms` 后，单一 rAF 才以最高 `720px/s` 自动滚动，不要求先移到列表首 / 末项；滚动方向与排序目标均带滞回，到达滚动边界即停止；滚动后重算几何，其他行用 motion 动画避让；释放时按当前视觉位置续接落位，不先恢复原位再重播动画；方向键、Home、End 也可排序；落位、取消、释放或切页时停止自动滚动并清理监听、指针捕获、动画与 rAF |
+| `src/pages/admin/_admin/js/data-form-drag.ts` | `src/pages/admin/_admin/js/data-form-collections.ts` | 集合与字符串列表的前置手柄拖拽绑定：维护单次拖拽会话，按下后移动超过 `8px` 才进入拖拽；处理固定定位与占位、motion 行避让、按当前视觉位置续接落位、取消 / 提交和方向键排序；统一收尾入口负责清理监听、指针捕获、动画与滚动控制器 |
+| `src/pages/admin/_admin/js/data-form-drag-auto-scroll.ts` | `src/pages/admin/_admin/js/data-form-drag.ts` | 拖拽边缘自动滚动控制器：监听最近可滚动祖先（后台即 `.admin-main`），管理单一 rAF、上下边缘热区延迟、最高 `720px/s` 速度、滚动边界和启停状态 |
+| `src/pages/admin/_admin/js/data-form-drag-geometry.ts` | `src/pages/admin/_admin/js/data-form-drag.ts` · `src/pages/admin/_admin/js/data-form-drag-auto-scroll.ts` | 拖拽纯计算：排序目标中心、滞回、相邻行位移、释放续接偏移和自动滚动方向 / 速度；不直接访问 DOM |
 | `src/pages/admin/_admin/js/data-schemas.ts` | `src/pages/admin/_admin/js/data-form.ts` · `src/pages/admin/_admin/js/pages.ts` | 13 个数据页的表单字段声明（页面 → 文件 → 字段）；页面名是否在其中同时决定 `boot()` 是否按表单页分发 |
 | `src/pages/admin/_admin/js/ts-literal.ts` | `src/pages/admin/_admin/js/data-form.ts` | TS 字面量解析 / 序列化：只认 `export const` 的字面量值，替换也只动那段字面量，表达式导出（如 `cacheTTL = 60 * 60 * 1000`）与文件其余内容不碰 |
 
